@@ -351,7 +351,7 @@ export interface ActivityLog {
   adminEmail: string;
   adminRole: UserRole;
   action: string;
-  module: 'Products' | 'Orders' | 'Inventory' | 'Customers' | 'Finance' | 'Users' | 'Settings' | 'Auth';
+  module: 'Products' | 'Orders' | 'Quotations' | 'Inventory' | 'Customers' | 'Finance' | 'Users' | 'Settings' | 'Auth';
   target: string;
   details: string;
   timestamp: string;
@@ -881,6 +881,9 @@ export interface FullSystemBackup {
     modelCatalog: number;
     inventory: number;
     orders: number;
+    quotations?: number;
+    brandDesktopModels?: number;
+    brandDesktopConfigurations?: number;
     customers: number;
     adminUsers?: number;
     reviews: number;
@@ -898,6 +901,9 @@ export interface FullSystemBackup {
     products: any[];
     modelCatalog: any[];
     orders: any[];
+    quotations?: any[];
+    brandDesktopModels?: any[];
+    brandDesktopConfigurations?: any[];
     customers: any[];
     adminUsers?: any[];
     inventoryTransactions: any[];
@@ -923,6 +929,189 @@ export interface FullSystemBackup {
   };
 }
 
+// ==========================================
+// JHF QUOTATION MANAGEMENT SYSTEM TYPES
+// ==========================================
+
+export type QuotationCategory = 'laptop' | 'desktop' | 'brand_desktop' | 'mixed';
+
+export type QuotationStatus =
+  | 'draft'
+  | 'pending'
+  | 'sent'
+  | 'approved'
+  | 'rejected'
+  | 'expired'
+  | 'converted';
+
+export type DesktopComponentCategory =
+  | 'Processor (CPU)'
+  | 'Motherboard'
+  | 'RAM'
+  | 'SSD'
+  | 'HDD'
+  | 'Graphics Card (GPU)'
+  | 'Power Supply (PSU)'
+  | 'Casing'
+  | 'CPU Cooler'
+  | 'Monitor'
+  | 'Keyboard'
+  | 'Mouse'
+  | 'UPS'
+  | 'Speakers'
+  | 'Other Accessories';
+
+export interface QuotationOnlinePriceRef {
+  retailer: string;
+  productName: string;
+  brand?: string;
+  model?: string;
+  price: number;
+  url: string;
+  availability?: string;
+  conditionTag?: string;
+  checkedAt: string;
+}
+
+export interface BrandDesktopLineMeta {
+  modelId?: string;
+  configurationId?: string;
+  formFactor?: string;
+  processor?: string;
+  processorGeneration?: string;
+  ram?: string;
+  ssd?: string;
+  hdd?: string;
+  graphics?: string;
+  motherboard?: string;
+  casing?: string;
+  powerSupply?: string;
+  operatingSystem?: string;
+}
+
+export interface BrandDesktopModel {
+  id: string;
+  brand: string; // HP, Dell, Lenovo, Acer, ASUS, Other or custom
+  series: string; // ProDesk, EliteDesk, OptiPlex, Precision, ThinkCentre, ThinkStation, etc.
+  modelName: string; // Full searchable name e.g. "HP ProDesk 400 G5"
+  shortModel: string; // e.g. "ProDesk 400 G5"
+  defaultFormFactor: string; // Micro Tower, Small Form Factor (SFF), Mini PC, Tower
+  defaultMotherboard: string;
+  defaultCasing: string;
+  defaultPowerSupply: string;
+  defaultGraphics: string;
+  defaultOperatingSystem?: string;
+  defaultWarranty?: string;
+  imageUrl?: string;
+  referenceUrl?: string;
+  notes?: string;
+  isDefaultSeed?: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface BrandDesktopConfiguration {
+  id: string;
+  modelId: string;
+  label: string; // e.g. "Core i5 / 8GB RAM / 256GB SSD"
+  processor: string;
+  processorGeneration: string;
+  ram: string;
+  ssd: string;
+  hdd?: string;
+  graphics: string;
+  formFactor: string;
+  motherboard: string;
+  casing: string;
+  powerSupply: string;
+  operatingSystem: string;
+  warranty: string;
+  condition: string;
+  defaultSellingPrice: number;
+  referenceUrl?: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface QuotationLineItem {
+  id: string;
+  itemType: 'laptop' | 'desktop_component' | 'brand_desktop' | 'accessory';
+  componentCategory?: DesktopComponentCategory | string;
+  productId?: string;
+  productSource: 'Inventory' | 'Manual Entry' | 'Online Lookup' | 'Brand Desktop Catalog';
+  brand: string;
+  model: string;
+  productName: string;
+  specification: string;
+  condition?: string;
+  warranty?: string;
+  quantity: number;
+  unitPrice: number;
+  totalPrice: number;
+  onlinePriceRef?: QuotationOnlinePriceRef;
+  brandDesktopMeta?: BrandDesktopLineMeta;
+}
+
+export interface QuotationAuditEntry {
+  id: string;
+  timestamp: string;
+  action: string;
+  performedBy: string;
+  details: string;
+}
+
+export interface Quotation {
+  id: string;
+  quotationNumber: string; // e.g., JHF-QUO-2026-0001
+  category: QuotationCategory;
+  status: QuotationStatus;
+  quotationDate: string; // YYYY-MM-DD
+  validUntil: string; // YYYY-MM-DD
+
+  // Customer Details
+  customerId?: string;
+  customerName: string;
+  customerPhone: string;
+  customerEmail?: string;
+  companyName?: string;
+  customerAddress: string;
+  referenceNotes?: string;
+  salesBy: string;
+
+  // Line Items (Laptops &/or Desktop Components)
+  items: QuotationLineItem[];
+
+  // Pricing Breakdown (BDT)
+  productSubtotal: number;
+  additionalAccessories: number;
+  assemblyCharge: number;
+  deliveryCharge: number;
+  discountType: 'fixed' | 'percent';
+  discountValue: number;
+  discountAmount: number;
+  vatEnabled: boolean;
+  vatPercent: number;
+  vatAmount: number;
+  grandTotal: number;
+
+  // Editable Terms & Watermark
+  termsAndConditions: string[];
+  watermarkOpacity?: number;
+
+  // Online Market Price References
+  onlinePriceReferences?: QuotationOnlinePriceRef[];
+
+  // Public PDF Link & Invoice Conversion Link
+  publicPdfToken?: string;
+  convertedOrderId?: string;
+  convertedInvoiceNo?: string;
+  convertedAt?: string;
+
+  // Audit Trail & Metadata
+  auditTrail: QuotationAuditEntry[];
+  createdAt: string;
+  updatedAt: string;
+  createdBy: string;
+}
+
 export * from '../types/serviceRequest';
-
-

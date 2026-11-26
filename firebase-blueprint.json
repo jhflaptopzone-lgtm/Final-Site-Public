@@ -306,6 +306,90 @@
         "timestamp": { "type": "string" }
       },
       "required": ["id", "productId", "exactModel", "action", "imageVerificationStatus", "performedBy", "timestamp"]
+    },
+    "Quotation": {
+      "title": "Quotation",
+      "description": "Laptop and custom Desktop PC customer quotation record",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "quotationNumber": { "type": "string" },
+        "category": { "type": "string", "enum": ["laptop", "desktop", "brand_desktop", "mixed"] },
+        "status": { "type": "string", "enum": ["draft", "pending", "sent", "approved", "rejected", "expired", "converted"] },
+        "quotationDate": { "type": "string" },
+        "validUntil": { "type": "string" },
+        "customerId": { "type": "string" },
+        "customerName": { "type": "string" },
+        "customerPhone": { "type": "string" },
+        "customerEmail": { "type": "string" },
+        "companyName": { "type": "string" },
+        "customerAddress": { "type": "string" },
+        "productSubtotal": { "type": "number" },
+        "additionalAccessories": { "type": "number" },
+        "assemblyCharge": { "type": "number" },
+        "deliveryCharge": { "type": "number" },
+        "discountAmount": { "type": "number" },
+        "vatAmount": { "type": "number" },
+        "grandTotal": { "type": "number" },
+        "convertedOrderId": { "type": "string" },
+        "convertedInvoiceNo": { "type": "string" },
+        "createdAt": { "type": "string" },
+        "updatedAt": { "type": "string" },
+        "createdBy": { "type": "string" }
+      },
+      "required": ["id", "quotationNumber", "category", "status", "customerName", "customerPhone", "grandTotal"]
+    },
+    "BrandDesktopModel": {
+      "title": "BrandDesktopModel",
+      "description": "Expandable OEM Brand Desktop / Tower PC model definition with default chassis and hardware specs",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "brand": { "type": "string" },
+        "series": { "type": "string" },
+        "modelName": { "type": "string" },
+        "shortModel": { "type": "string" },
+        "defaultFormFactor": { "type": "string" },
+        "defaultMotherboard": { "type": "string" },
+        "defaultCasing": { "type": "string" },
+        "defaultPowerSupply": { "type": "string" },
+        "defaultGraphics": { "type": "string" },
+        "defaultOperatingSystem": { "type": "string" },
+        "defaultWarranty": { "type": "string" },
+        "imageUrl": { "type": "string" },
+        "referenceUrl": { "type": "string" },
+        "createdAt": { "type": "string" },
+        "updatedAt": { "type": "string" }
+      },
+      "required": ["id", "brand", "modelName", "shortModel", "defaultFormFactor"]
+    },
+    "BrandDesktopConfiguration": {
+      "title": "BrandDesktopConfiguration",
+      "description": "Selectable CPU, RAM, storage and pricing configuration variant linked to a BrandDesktopModel",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "modelId": { "type": "string" },
+        "label": { "type": "string" },
+        "processor": { "type": "string" },
+        "processorGeneration": { "type": "string" },
+        "ram": { "type": "string" },
+        "ssd": { "type": "string" },
+        "hdd": { "type": "string" },
+        "graphics": { "type": "string" },
+        "formFactor": { "type": "string" },
+        "motherboard": { "type": "string" },
+        "casing": { "type": "string" },
+        "powerSupply": { "type": "string" },
+        "operatingSystem": { "type": "string" },
+        "warranty": { "type": "string" },
+        "condition": { "type": "string" },
+        "defaultSellingPrice": { "type": "number" },
+        "referenceUrl": { "type": "string" },
+        "createdAt": { "type": "string" },
+        "updatedAt": { "type": "string" }
+      },
+      "required": ["id", "modelId", "label", "processor", "ram", "ssd", "defaultSellingPrice"]
     }
   },
   "firestore": {
@@ -384,6 +468,18 @@
     "/imageHistory/{historyId}": {
       "schema": "ImageHistoryRecord",
       "description": "Audit trail and rollback history for exact-model laptop product images"
+    },
+    "/quotations/{quotationId}": {
+      "schema": "Quotation",
+      "description": "Laptop, custom Desktop PC, and Brand Desktop quotations and invoice conversion links"
+    },
+    "/brandDesktopModels/{modelId}": {
+      "schema": "BrandDesktopModel",
+      "description": "Expandable catalog of OEM Brand Desktop / Tower PC models"
+    },
+    "/brandDesktopConfigurations/{configId}": {
+      "schema": "BrandDesktopConfiguration",
+      "description": "Configuration variants (CPU/RAM/SSD/price) per Brand Desktop model"
     }
   }
 }

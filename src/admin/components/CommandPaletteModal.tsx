@@ -16,6 +16,7 @@ import {
   ArrowRight,
   Terminal,
   Activity,
+  FileCheck2,
 } from 'lucide-react';
 import { AdminModule } from './AdminLayout';
 
@@ -80,6 +81,14 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
       icon: ShoppingCart,
       shortcut: 'G O',
       action: () => onNavigate('orders'),
+    },
+    {
+      id: 'cmd-open-quotations',
+      label: 'Open Quotation Management',
+      category: 'Orders',
+      icon: FileCheck2,
+      shortcut: 'G Q',
+      action: () => onNavigate('quotations'),
     },
     {
       id: 'cmd-open-inventory',

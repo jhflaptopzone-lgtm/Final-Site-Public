@@ -29,6 +29,7 @@ import { SecurityCommandCenterView } from './components/SecurityCommandCenterVie
 import { ServiceRequestsView } from './components/ServiceRequestsView';
 import { LatitudeInventoryView } from './components/LatitudeInventoryView';
 import { ProductImageManagerView } from './components/ProductImageManagerView';
+import { QuotationsView } from './components/quotation/QuotationsView';
 
 interface AdminPanelProps {
   onSwitchToWebsite: () => void;
@@ -123,6 +124,8 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({ onSwitchToWebsite }) => 
       case 'orders':
       case 'sales':
         return <OrdersView />;
+      case 'quotations':
+        return <QuotationsView />;
       case 'emi':
         return <EmiManagementView />;
       case 'due_report':

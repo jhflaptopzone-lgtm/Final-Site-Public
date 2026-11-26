@@ -40,8 +40,18 @@ import {
   BdstallImportBatch,
   ImageHistoryRecord,
   ImageVerificationStatus,
+  Quotation,
+  QuotationStatus,
+  QuotationAuditEntry,
+  BrandDesktopModel,
+  BrandDesktopConfiguration,
 } from './types';
 import { LaptopCatalogModel, LAPTOP_MODEL_CATALOG } from './data/laptopModelCatalog';
+import {
+  BRAND_DESKTOP_SEED_VERSION,
+  INITIAL_BRAND_DESKTOP_MODELS,
+  INITIAL_BRAND_DESKTOP_CONFIGURATIONS,
+} from './data/brandDesktopSeed';
 import { BRAND_LAPTOP_IMAGES } from '../data/jhfData';
 import { DELL_LATITUDE_CATALOG_SEED } from '../utils/dellLatitudeCatalogSpec';
 import {
@@ -252,9 +262,37 @@ interface AdminStoreType {
   deleteAdminUser: (uid: string) => { success: boolean; message?: string };
   updateAdminUserStatus: (uid: string, status: 'active' | 'disabled') => void;
 
+  // Quotation Actions
+  quotations: Quotation[];
+  generateNextQuotationNumber: () => Promise<string>;
+  createQuotation: (
+    data: Omit<Quotation, 'id' | 'quotationNumber' | 'createdAt' | 'updatedAt' | 'createdBy' | 'auditTrail' | 'publicPdfToken'> & {
+      quotationNumber?: string;
+    }
+  ) => Promise<Quotation>;
+  updateQuotation: (id: string, updates: Partial<Quotation>, auditAction?: string, auditDetails?: string) => void;
+  updateQuotationStatus: (id: string, status: QuotationStatus, note?: string) => void;
+  duplicateQuotation: (id: string) => Promise<Quotation | null>;
+  deleteQuotation: (id: string) => void;
+  convertQuotationToOrder: (quotationId: string) => { success: boolean; order?: Order; message: string };
+
+  // Brand Desktop / Tower PC Expandable Model & Configuration Database (Firestore-backed)
+  brandDesktopModels: BrandDesktopModel[];
+  brandDesktopConfigurations: BrandDesktopConfiguration[];
+  addBrandDesktopModel: (
+    model: Omit<BrandDesktopModel, 'id' | 'createdAt' | 'updatedAt'>
+  ) => BrandDesktopModel;
+  updateBrandDesktopModel: (id: string, updates: Partial<BrandDesktopModel>) => void;
+  deleteBrandDesktopModel: (id: string) => void;
+  addBrandDesktopConfiguration: (
+    cfg: Omit<BrandDesktopConfiguration, 'id' | 'createdAt' | 'updatedAt'>
+  ) => BrandDesktopConfiguration;
+  updateBrandDesktopConfiguration: (id: string, updates: Partial<BrandDesktopConfiguration>) => void;
+  deleteBrandDesktopConfiguration: (id: string) => void;
+
   // Export / Backup
-  exportDataAsJson: (collectionName: 'products' | 'orders' | 'customers' | 'inventory' | 'expenses' | 'all') => void;
-  exportDataAsCsv: (collectionName: 'products' | 'orders' | 'customers' | 'expenses') => void;
+  exportDataAsJson: (collectionName: 'products' | 'orders' | 'quotations' | 'customers' | 'inventory' | 'expenses' | 'all') => void;
+  exportDataAsCsv: (collectionName: 'products' | 'orders' | 'quotations' | 'customers' | 'expenses') => void;
 
   // Download Intelligence & Security Monitoring
   downloadEvents: DownloadEvent[];
@@ -2194,6 +2232,55 @@ export const AdminStoreProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     return isDummyDataCleared() ? [] : INITIAL_ORDERS;
   });
 
+  const [quotations, setQuotations] = useState<Quotation[]>(() => {
+    try {
+      const saved = localStorage.getItem('jhf_admin_quotations');
+      return saved ? JSON.parse(saved) : [];
+    } catch {
+      return [];
+    }
+  });
+
+  const [brandDesktopModels, setBrandDesktopModels] = useState<BrandDesktopModel[]>(() => {
+    try {
+      const saved = localStorage.getItem('jhf_admin_brand_desktop_models');
+      if (saved) {
+        const parsed = JSON.parse(saved) as BrandDesktopModel[];
+        if (Array.isArray(parsed) && parsed.length > 0) {
+          if (localStorage.getItem('jhf_brand_desktop_seed_ver') !== BRAND_DESKTOP_SEED_VERSION) {
+            const existingIds = new Set(parsed.map((m) => m.id));
+            const missing = INITIAL_BRAND_DESKTOP_MODELS.filter((m) => !existingIds.has(m.id));
+            return missing.length > 0 ? [...parsed, ...missing] : parsed;
+          }
+          return parsed;
+        }
+      }
+    } catch {
+      // fallback to defaults
+    }
+    return INITIAL_BRAND_DESKTOP_MODELS;
+  });
+
+  const [brandDesktopConfigurations, setBrandDesktopConfigurations] = useState<BrandDesktopConfiguration[]>(() => {
+    try {
+      const saved = localStorage.getItem('jhf_admin_brand_desktop_configs');
+      if (saved) {
+        const parsed = JSON.parse(saved) as BrandDesktopConfiguration[];
+        if (Array.isArray(parsed) && parsed.length > 0) {
+          if (localStorage.getItem('jhf_brand_desktop_seed_ver') !== BRAND_DESKTOP_SEED_VERSION) {
+            const existingIds = new Set(parsed.map((c) => c.id));
+            const missing = INITIAL_BRAND_DESKTOP_CONFIGURATIONS.filter((c) => !existingIds.has(c.id));
+            return missing.length > 0 ? [...parsed, ...missing] : parsed;
+          }
+          return parsed;
+        }
+      }
+    } catch {
+      // fallback to defaults
+    }
+    return INITIAL_BRAND_DESKTOP_CONFIGURATIONS;
+  });
+
   const [customers, setCustomers] = useState<Customer[]>(() => {
     const saved = localStorage.getItem('jhf_admin_customers');
     if (saved) return JSON.parse(saved);
@@ -2537,6 +2624,18 @@ export const AdminStoreProvider: React.FC<{ children: React.ReactNode }> = ({ ch
   useEffect(() => {
     localStorage.setItem('jhf_admin_pending_auto_images', JSON.stringify(pendingAutoImageProductIds));
   }, [pendingAutoImageProductIds]);
+
+  useEffect(() => {
+    localStorage.setItem('jhf_admin_quotations', JSON.stringify(quotations));
+  }, [quotations]);
+
+  useEffect(() => {
+    localStorage.setItem('jhf_admin_brand_desktop_models', JSON.stringify(brandDesktopModels));
+  }, [brandDesktopModels]);
+
+  useEffect(() => {
+    localStorage.setItem('jhf_admin_brand_desktop_configs', JSON.stringify(brandDesktopConfigurations));
+  }, [brandDesktopConfigurations]);
 
   // Storage persistence state (10-Year Safe Guarantee)
   const [storageHealth, setStorageHealth] = useState<{
@@ -2916,6 +3015,182 @@ export const AdminStoreProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     } catch (e) {
       console.warn('Orders Firestore snapshot subscription error:', e);
     }
+  }, []);
+
+  // 4b. Quotations Collection Listener + Automatic Expiry Check
+  useEffect(() => {
+    const todayStr = new Date().toISOString().slice(0, 10);
+    const applyExpiryCheck = (list: Quotation[]): Quotation[] => {
+      return list.map((q) => {
+        if (
+          q.validUntil &&
+          q.validUntil < todayStr &&
+          (q.status === 'draft' || q.status === 'pending' || q.status === 'sent')
+        ) {
+          const expiredDoc: Quotation = {
+            ...q,
+            status: 'expired',
+            updatedAt: new Date().toISOString(),
+            auditTrail: [
+              {
+                id: `qaud-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
+                timestamp: new Date().toISOString(),
+                action: 'Auto-Expired',
+                performedBy: 'System Expiry Monitor',
+                details: `Quotation validity period (${q.validUntil}) elapsed.`,
+              },
+              ...(q.auditTrail || []),
+            ],
+          };
+          setDoc(
+            doc(db, 'quotations', q.id),
+            sanitizeForFirestore({
+              status: 'expired',
+              updatedAt: expiredDoc.updatedAt,
+              auditTrail: expiredDoc.auditTrail,
+            }),
+            { merge: true }
+          ).catch(() => {});
+          return expiredDoc;
+        }
+        return q;
+      });
+    };
+
+    try {
+      const colRef = collection(db, 'quotations');
+      const unsubscribe = onSnapshot(
+        colRef,
+        (snapshot) => {
+          const list: Quotation[] = [];
+          snapshot.forEach((d) => list.push({ ...(d.data() as Quotation), id: d.id }));
+          list.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+          setQuotations(applyExpiryCheck(list));
+        },
+        (error) => {
+          try {
+            handleFirestoreError(error, OperationType.GET, 'quotations');
+          } catch (e) {
+            console.warn('Quotations Firestore snapshot notice:', e);
+          }
+        }
+      );
+      return () => unsubscribe();
+    } catch (e) {
+      console.warn('Quotations Firestore snapshot subscription error:', e);
+    }
+  }, []);
+
+  // 4c. Brand Desktop Models & Configurations Collection Listeners (Firestore)
+  useEffect(() => {
+    let unsubModels: (() => void) | undefined;
+    let unsubConfigs: (() => void) | undefined;
+
+    const commitInChunks = async <T extends { id: string }>(
+      colName: string,
+      items: T[]
+    ): Promise<void> => {
+      const CHUNK_SIZE = 400;
+      for (let i = 0; i < items.length; i += CHUNK_SIZE) {
+        const batch = writeBatch(db);
+        const slice = items.slice(i, i + CHUNK_SIZE);
+        slice.forEach((item) => {
+          batch.set(doc(db, colName, item.id), sanitizeForFirestore(item));
+        });
+        await batch.commit();
+      }
+    };
+
+    try {
+      const modelsRef = collection(db, 'brandDesktopModels');
+      unsubModels = onSnapshot(
+        modelsRef,
+        (snapshot) => {
+          if (!snapshot.empty) {
+            const list: BrandDesktopModel[] = [];
+            const existingIds = new Set<string>();
+            snapshot.forEach((d) => {
+              existingIds.add(d.id);
+              list.push({ ...(d.data() as BrandDesktopModel), id: d.id });
+            });
+
+            if (localStorage.getItem('jhf_brand_desktop_seed_ver_models') !== BRAND_DESKTOP_SEED_VERSION) {
+              localStorage.setItem('jhf_brand_desktop_seed_ver_models', BRAND_DESKTOP_SEED_VERSION);
+              localStorage.setItem('jhf_brand_desktop_seed_ver', BRAND_DESKTOP_SEED_VERSION);
+              const missingModels = INITIAL_BRAND_DESKTOP_MODELS.filter((m) => !existingIds.has(m.id));
+              if (missingModels.length > 0) {
+                missingModels.forEach((m) => list.push(m));
+                commitInChunks('brandDesktopModels', missingModels).catch((err) => {
+                  console.warn('Incremental brandDesktopModels seed batch failed:', err);
+                });
+              }
+            }
+
+            list.sort((a, b) => a.modelName.localeCompare(b.modelName));
+            setBrandDesktopModels(list);
+          } else {
+            localStorage.setItem('jhf_brand_desktop_seed_ver_models', BRAND_DESKTOP_SEED_VERSION);
+            localStorage.setItem('jhf_brand_desktop_seed_ver', BRAND_DESKTOP_SEED_VERSION);
+            commitInChunks('brandDesktopModels', INITIAL_BRAND_DESKTOP_MODELS).catch((err) => {
+              console.warn('Initial brandDesktopModels seed batch failed:', err);
+            });
+          }
+        },
+        (error) => {
+          try {
+            handleFirestoreError(error, OperationType.GET, 'brandDesktopModels');
+          } catch (e) {
+            console.warn('brandDesktopModels Firestore snapshot notice:', e);
+          }
+        }
+      );
+
+      const configsRef = collection(db, 'brandDesktopConfigurations');
+      unsubConfigs = onSnapshot(
+        configsRef,
+        (snapshot) => {
+          if (!snapshot.empty) {
+            const list: BrandDesktopConfiguration[] = [];
+            const existingIds = new Set<string>();
+            snapshot.forEach((d) => {
+              existingIds.add(d.id);
+              list.push({ ...(d.data() as BrandDesktopConfiguration), id: d.id });
+            });
+
+            if (localStorage.getItem('jhf_brand_desktop_seed_ver_configs') !== BRAND_DESKTOP_SEED_VERSION) {
+              localStorage.setItem('jhf_brand_desktop_seed_ver_configs', BRAND_DESKTOP_SEED_VERSION);
+              const missingConfigs = INITIAL_BRAND_DESKTOP_CONFIGURATIONS.filter((c) => !existingIds.has(c.id));
+              if (missingConfigs.length > 0) {
+                missingConfigs.forEach((c) => list.push(c));
+                commitInChunks('brandDesktopConfigurations', missingConfigs).catch((err) => {
+                  console.warn('Incremental brandDesktopConfigurations seed batch failed:', err);
+                });
+              }
+            }
+
+            setBrandDesktopConfigurations(list);
+          } else {
+            localStorage.setItem('jhf_brand_desktop_seed_ver_configs', BRAND_DESKTOP_SEED_VERSION);
+            commitInChunks('brandDesktopConfigurations', INITIAL_BRAND_DESKTOP_CONFIGURATIONS).catch((err) => {
+              console.warn('Initial brandDesktopConfigurations seed batch failed:', err);
+            });
+          }
+        },
+        (error) => {
+          try {
+            handleFirestoreError(error, OperationType.GET, 'brandDesktopConfigurations');
+          } catch (e) {
+            console.warn('brandDesktopConfigurations Firestore snapshot notice:', e);
+          }
+        }
+      );
+    } catch (e) {
+      console.warn('Brand Desktop Firestore subscription error:', e);
+    }
+    return () => {
+      if (unsubModels) unsubModels();
+      if (unsubConfigs) unsubConfigs();
+    };
   }, []);
 
   // 5. Customers Collection Listener
@@ -4339,6 +4614,7 @@ export const AdminStoreProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     let exportData: any = {};
     if (collectionName === 'products' || collectionName === 'all') exportData.products = products;
     if (collectionName === 'orders' || collectionName === 'all') exportData.orders = orders;
+    if (collectionName === 'quotations' || collectionName === 'all') exportData.quotations = quotations;
     if (collectionName === 'customers' || collectionName === 'all') exportData.customers = customers;
     if (collectionName === 'inventory' || collectionName === 'all') exportData.inventoryTransactions = inventoryTransactions;
     if (collectionName === 'expenses' || collectionName === 'all') exportData.expenses = expenses;
@@ -4354,7 +4630,7 @@ export const AdminStoreProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     logActivity('Backup Export', 'Settings', collectionName, `Exported ${collectionName} backup JSON`);
   };
 
-  const exportDataAsCsv = (collectionName: 'products' | 'orders' | 'customers' | 'expenses') => {
+  const exportDataAsCsv = (collectionName: 'products' | 'orders' | 'quotations' | 'customers' | 'expenses') => {
     let rows: any[] = [];
     if (collectionName === 'products') {
       rows = products.map((p) => ({
@@ -4380,6 +4656,22 @@ export const AdminStoreProvider: React.FC<{ children: React.ReactNode }> = ({ ch
         PaymentStatus: o.paymentStatus,
         OrderStatus: o.orderStatus,
         Courier: o.courierName || '',
+      }));
+    } else if (collectionName === 'quotations') {
+      rows = quotations.map((q) => ({
+        QuotationNumber: q.quotationNumber,
+        Category: q.category,
+        Date: q.quotationDate,
+        ValidUntil: q.validUntil,
+        Customer: q.customerName,
+        Phone: q.customerPhone,
+        Company: q.companyName || '',
+        ItemsCount: q.items?.length || 0,
+        Subtotal: q.productSubtotal,
+        Discount: q.discountAmount,
+        GrandTotal: q.grandTotal,
+        Status: q.status,
+        ConvertedInvoice: q.convertedInvoiceNo || '',
       }));
     } else if (collectionName === 'customers') {
       rows = customers.map((c) => ({
@@ -6148,6 +6440,488 @@ export const AdminStoreProvider: React.FC<{ children: React.ReactNode }> = ({ ch
   };
 
   // ==========================================
+  // QUOTATION MANAGEMENT SYSTEM ACTIONS
+  // ==========================================
+
+  const createQuotationToken = (): string => {
+    const chars = 'abcdefghijklmnopqrstuvwxyz0123456789';
+    let out = '';
+    for (let i = 0; i < 14; i++) {
+      out += chars[Math.floor(Math.random() * chars.length)];
+    }
+    return `${out}${Date.now().toString(36).slice(-4)}`;
+  };
+
+  const generateNextQuotationNumber = async (): Promise<string> => {
+    const year = new Date().getFullYear();
+    const prefix = `JHF-QUO-${year}-`;
+    try {
+      const counterRef = doc(db, 'counters', `quotation_${year}`);
+      const nextSeq = await runTransaction(db, async (tx) => {
+        const snap = await tx.get(counterRef);
+        let seq = 1;
+        if (snap.exists()) {
+          seq = (Number(snap.data().seq) || 0) + 1;
+        } else {
+          const existingMax = quotations
+            .filter((q) => q.quotationNumber?.startsWith(prefix))
+            .map((q) => parseInt(q.quotationNumber.replace(prefix, ''), 10))
+            .filter((n) => !Number.isNaN(n));
+          seq = (existingMax.length > 0 ? Math.max(...existingMax) : 0) + 1;
+        }
+        tx.set(counterRef, { seq, year, updatedAt: new Date().toISOString() }, { merge: true });
+        return seq;
+      });
+      return `${prefix}${String(nextSeq).padStart(4, '0')}`;
+    } catch (err) {
+      console.warn('Quotation number transaction fallback:', err);
+      const existingMax = quotations
+        .filter((q) => q.quotationNumber?.startsWith(prefix))
+        .map((q) => parseInt(q.quotationNumber.replace(prefix, ''), 10))
+        .filter((n) => !Number.isNaN(n));
+      const maxNum = existingMax.length > 0 ? Math.max(...existingMax) : 0;
+      return `${prefix}${String(maxNum + 1).padStart(4, '0')}`;
+    }
+  };
+
+  const createQuotation = async (
+    data: Omit<Quotation, 'id' | 'quotationNumber' | 'createdAt' | 'updatedAt' | 'createdBy' | 'auditTrail' | 'publicPdfToken'> & {
+      quotationNumber?: string;
+    }
+  ): Promise<Quotation> => {
+    const quotationNumber = data.quotationNumber || (await generateNextQuotationNumber());
+    const now = new Date().toISOString();
+    const newId = `quo-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+    const performedBy = currentUser?.name || 'Administrator';
+    const token = createQuotationToken();
+
+    const newQuotation: Quotation = {
+      ...data,
+      id: newId,
+      quotationNumber,
+      publicPdfToken: token,
+      auditTrail: [
+        {
+          id: `qaud-${Date.now()}`,
+          timestamp: now,
+          action: 'Quotation Created',
+          performedBy,
+          details: `Created ${data.category} quotation ${quotationNumber} for ${data.customerName} (BDT ${Math.round(
+            data.grandTotal || 0
+          ).toLocaleString()}).`,
+        },
+      ],
+      createdAt: now,
+      updatedAt: now,
+      createdBy: performedBy,
+    };
+
+    setQuotations((prev) => [newQuotation, ...prev]);
+
+    setDoc(doc(db, 'quotations', newId), sanitizeForFirestore(newQuotation)).catch((err) => {
+      console.warn('Failed to save quotation to Firestore:', err);
+    });
+
+    fetch('/api/quotations/register', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ quotation: newQuotation }),
+    }).catch(() => {});
+
+    // Link or create Customer CRM entry without counting as a completed sale
+    if (data.customerPhone?.trim()) {
+      setCustomers((prevCust) => {
+        const cleanPhone = data.customerPhone.replace(/\D/g, '');
+        const existing = prevCust.find(
+          (c) => (c.phoneNumber || '').replace(/\D/g, '') === cleanPhone && cleanPhone.length >= 6
+        );
+        if (existing) {
+          const updatedTags = Array.from(new Set([...(existing.tags || []), 'Quotation Client']));
+          const updatedCust: Customer = {
+            ...existing,
+            email: existing.email || data.customerEmail,
+            address: existing.address || data.customerAddress,
+            tags: updatedTags,
+            updatedAt: now,
+          };
+          setDoc(doc(db, 'customers', existing.id), sanitizeForFirestore(updatedCust), { merge: true }).catch(() => {});
+          return prevCust.map((c) => (c.id === existing.id ? updatedCust : c));
+        }
+        const newCust: Customer = {
+          id: `cust-${Date.now()}`,
+          fullName: data.customerName,
+          phoneNumber: data.customerPhone,
+          email: data.customerEmail,
+          address: data.customerAddress || 'Dhaka',
+          district: 'Dhaka',
+          city: 'Dhaka',
+          totalOrders: 0,
+          totalSpending: 0,
+          accountStatus: 'active',
+          tags: ['Quotation Client'],
+          notes: data.companyName ? `Company: ${data.companyName}` : undefined,
+          createdAt: now,
+          updatedAt: now,
+        };
+        setDoc(doc(db, 'customers', newCust.id), sanitizeForFirestore(newCust)).catch(() => {});
+        return [newCust, ...prevCust];
+      });
+    }
+
+    logActivity('Create Quotation', 'Quotations', quotationNumber, `Created quotation for ${data.customerName} (৳${data.grandTotal.toLocaleString()})`);
+    triggerAutoBackup(`Quotation Created: ${quotationNumber}`);
+    return newQuotation;
+  };
+
+  const updateQuotation = (
+    id: string,
+    updates: Partial<Quotation>,
+    auditAction = 'Quotation Updated',
+    auditDetails?: string
+  ) => {
+    const target = quotations.find((q) => q.id === id);
+    if (!target) return;
+
+    const now = new Date().toISOString();
+    const performedBy = currentUser?.name || 'Administrator';
+    const nextAudit: QuotationAuditEntry = {
+      id: `qaud-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
+      timestamp: now,
+      action: auditAction,
+      performedBy,
+      details:
+        auditDetails ||
+        `Updated quotation ${target.quotationNumber} (Grand Total: BDT ${Math.round(
+          updates.grandTotal ?? target.grandTotal
+        ).toLocaleString()}).`,
+    };
+    const merged: Quotation = {
+      ...target,
+      ...updates,
+      publicPdfToken: updates.publicPdfToken || target.publicPdfToken || createQuotationToken(),
+      updatedAt: now,
+      auditTrail: [nextAudit, ...(target.auditTrail || [])].slice(0, 50),
+    };
+
+    setQuotations((prev) => prev.map((q) => (q.id === id ? merged : q)));
+
+    setDoc(doc(db, 'quotations', id), sanitizeForFirestore(merged), { merge: true }).catch((err) => {
+      console.warn('Failed to update quotation in Firestore:', err);
+    });
+    fetch('/api/quotations/register', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ quotation: merged }),
+    }).catch(() => {});
+    logActivity('Update Quotation', 'Quotations', merged.quotationNumber, auditDetails || auditAction);
+    triggerAutoBackup(`Quotation Updated: ${merged.quotationNumber}`);
+  };
+
+  const updateQuotationStatus = (id: string, status: QuotationStatus, note?: string) => {
+    const target = quotations.find((q) => q.id === id);
+    if (!target) return;
+    if (target.status === 'converted' && status !== 'converted') {
+      return;
+    }
+    updateQuotation(
+      id,
+      { status },
+      'Status Changed',
+      `Status changed from ${target.status.toUpperCase()} to ${status.toUpperCase()}${note ? ` (${note})` : ''}.`
+    );
+  };
+
+  const duplicateQuotation = async (id: string): Promise<Quotation | null> => {
+    const source = quotations.find((q) => q.id === id);
+    if (!source) return null;
+    const today = new Date();
+    const quotationDate = today.toISOString().slice(0, 10);
+    const validUntilDate = new Date(today.getTime() + 7 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+
+    const cloned = await createQuotation({
+      category: source.category,
+      status: 'draft',
+      quotationDate,
+      validUntil: validUntilDate,
+      customerId: source.customerId,
+      customerName: source.customerName,
+      customerPhone: source.customerPhone,
+      customerEmail: source.customerEmail,
+      companyName: source.companyName,
+      customerAddress: source.customerAddress,
+      referenceNotes: source.referenceNotes
+        ? `${source.referenceNotes} (Duplicated from ${source.quotationNumber})`
+        : `Duplicated from ${source.quotationNumber}`,
+      salesBy: currentUser?.name || source.salesBy || 'Jahid Hasan',
+      items: source.items.map((it) => ({
+        ...it,
+        id: `qitem-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      })),
+      productSubtotal: source.productSubtotal,
+      additionalAccessories: source.additionalAccessories,
+      assemblyCharge: source.assemblyCharge,
+      deliveryCharge: source.deliveryCharge,
+      discountType: source.discountType,
+      discountValue: source.discountValue,
+      discountAmount: source.discountAmount,
+      vatEnabled: source.vatEnabled,
+      vatPercent: source.vatPercent,
+      vatAmount: source.vatAmount,
+      grandTotal: source.grandTotal,
+      termsAndConditions: [...(source.termsAndConditions || [])],
+      watermarkOpacity: source.watermarkOpacity,
+      onlinePriceReferences: source.onlinePriceReferences ? [...source.onlinePriceReferences] : [],
+    });
+
+    return cloned;
+  };
+
+  const deleteQuotation = (id: string) => {
+    const target = quotations.find((q) => q.id === id);
+    setQuotations((prev) => prev.filter((q) => q.id !== id));
+    deleteDoc(doc(db, 'quotations', id)).catch((err) => {
+      console.warn('Failed to delete quotation from Firestore:', err);
+    });
+    if (target) {
+      logActivity('Delete Quotation', 'Quotations', target.quotationNumber, `Deleted quotation for ${target.customerName}`);
+      triggerAutoBackup(`Quotation Deleted: ${target.quotationNumber}`);
+    }
+  };
+
+  const convertQuotationToOrder = (
+    quotationId: string
+  ): { success: boolean; order?: Order; message: string } => {
+    const target = quotations.find((q) => q.id === quotationId);
+    if (!target) {
+      return { success: false, message: 'Quotation not found.' };
+    }
+    if (target.convertedOrderId || target.status === 'converted') {
+      const existingOrder = orders.find((o) => o.id === target.convertedOrderId);
+      return {
+        success: false,
+        order: existingOrder,
+        message: `Quotation ${target.quotationNumber} has already been converted to Invoice ${
+          target.convertedInvoiceNo || existingOrder?.orderNumber || ''
+        }. Duplicate invoice creation blocked.`,
+      };
+    }
+
+    const orderItems = target.items.map((it) => {
+      const catalogMatch = it.productId ? products.find((p) => p.id === it.productId) : undefined;
+      return {
+        productId: it.productId || `custom-${it.id}`,
+        productName: it.componentCategory ? `${it.productName} [${it.componentCategory}]` : it.productName,
+        sku: catalogMatch?.sku || it.model || 'QUO-ITEM',
+        specs: it.specification,
+        unitPrice: it.unitPrice,
+        purchaseCost: catalogMatch?.purchasePrice || Math.round(it.unitPrice * 0.85),
+        quantity: it.quantity || 1,
+        totalPrice: it.totalPrice || (it.unitPrice || 0) * (it.quantity || 1),
+      };
+    });
+
+    // Include assembly / extra accessories as explicit line items if non-zero so invoice matches grandTotal cleanly
+    if ((target.additionalAccessories || 0) > 0) {
+      orderItems.push({
+        productId: `custom-acc-${target.id}`,
+        productName: 'Additional Accessories',
+        sku: 'ACC-BUNDLE',
+        specs: 'Per Quotation Breakdown',
+        unitPrice: target.additionalAccessories,
+        purchaseCost: Math.round(target.additionalAccessories * 0.8),
+        quantity: 1,
+        totalPrice: target.additionalAccessories,
+      });
+    }
+    if ((target.assemblyCharge || 0) > 0) {
+      orderItems.push({
+        productId: `custom-asm-${target.id}`,
+        productName: 'PC Assembly & Stress Testing Charge',
+        sku: 'ASM-SRV',
+        specs: 'Professional Cable Management & Benchmark Testing',
+        unitPrice: target.assemblyCharge,
+        purchaseCost: 0,
+        quantity: 1,
+        totalPrice: target.assemblyCharge,
+      });
+    }
+    if (target.vatEnabled && (target.vatAmount || 0) > 0) {
+      orderItems.push({
+        productId: `custom-vat-${target.id}`,
+        productName: `VAT (${target.vatPercent}%)`,
+        sku: 'TAX-VAT',
+        specs: 'Applicable Tax',
+        unitPrice: target.vatAmount,
+        purchaseCost: target.vatAmount,
+        quantity: 1,
+        totalPrice: target.vatAmount,
+      });
+    }
+
+    const subtotal = orderItems.reduce((sum, i) => sum + i.totalPrice, 0);
+    const createdOrder = createOrder({
+      customerName: target.customerName,
+      customerPhone: target.customerPhone,
+      customerEmail: target.customerEmail,
+      deliveryAddress: target.customerAddress || 'Store Pickup / Dhaka',
+      district: 'Dhaka',
+      items: orderItems as any,
+      subtotal,
+      discount: target.discountAmount || 0,
+      deliveryCharge: target.deliveryCharge || 0,
+      totalAmount: target.grandTotal,
+      paymentMethod: 'Store Pickup Cash',
+      paymentStatus: 'pending',
+      orderStatus: 'confirmed',
+      adminNotes: `Converted from Quotation ${target.quotationNumber}. ${target.referenceNotes || ''}`.trim(),
+    });
+
+    const convertedAt = new Date().toISOString();
+    updateQuotation(
+      target.id,
+      {
+        status: 'converted',
+        convertedOrderId: createdOrder.id,
+        convertedInvoiceNo: createdOrder.orderNumber,
+        convertedAt,
+      },
+      'Converted to Sales Invoice',
+      `Converted to Sales Invoice ${createdOrder.orderNumber} (Order ID: ${createdOrder.id}).`
+    );
+
+    return {
+      success: true,
+      order: createdOrder,
+      message: `Converted ${target.quotationNumber} into Sales Invoice ${createdOrder.orderNumber}.`,
+    };
+  };
+
+  // ==========================================
+  // BRAND DESKTOP / TOWER PC MODEL & CONFIG CRUD
+  // ==========================================
+
+  const addBrandDesktopModel = (
+    modelData: Omit<BrandDesktopModel, 'id' | 'createdAt' | 'updatedAt'>
+  ): BrandDesktopModel => {
+    const now = new Date().toISOString();
+    const id = `bdm-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+    const normalizedName = modelData.modelName.toLowerCase().startsWith(modelData.brand.toLowerCase())
+      ? modelData.modelName.trim()
+      : `${modelData.brand.trim()} ${modelData.shortModel.trim() || modelData.modelName.trim()}`;
+
+    const newModel: BrandDesktopModel = {
+      ...modelData,
+      id,
+      modelName: normalizedName,
+      shortModel: modelData.shortModel.trim() || normalizedName,
+      createdAt: now,
+      updatedAt: now,
+    };
+
+    setBrandDesktopModels((prev) =>
+      [...prev, newModel].sort((a, b) => a.modelName.localeCompare(b.modelName))
+    );
+
+    setDoc(doc(db, 'brandDesktopModels', id), sanitizeForFirestore(newModel)).catch((err) => {
+      try {
+        handleFirestoreError(err, OperationType.WRITE, `brandDesktopModels/${id}`);
+      } catch (e) {
+        console.warn('Failed to save brand desktop model:', e);
+      }
+    });
+
+    logActivity('Create Brand Desktop Model', 'Quotations', newModel.modelName, `Added brand desktop model ${newModel.modelName} (${newModel.defaultFormFactor}).`);
+    return newModel;
+  };
+
+  const updateBrandDesktopModel = (id: string, updates: Partial<BrandDesktopModel>) => {
+    const target = brandDesktopModels.find((m) => m.id === id);
+    if (!target) return;
+    const now = new Date().toISOString();
+    const merged: BrandDesktopModel = { ...target, ...updates, updatedAt: now };
+
+    setBrandDesktopModels((prev) => prev.map((m) => (m.id === id ? merged : m)));
+    setDoc(doc(db, 'brandDesktopModels', id), sanitizeForFirestore(merged), { merge: true }).catch((err) => {
+      try {
+        handleFirestoreError(err, OperationType.UPDATE, `brandDesktopModels/${id}`);
+      } catch (e) {
+        console.warn('Failed to update brand desktop model:', e);
+      }
+    });
+    logActivity('Update Brand Desktop Model', 'Quotations', merged.modelName, `Updated specifications/metadata for ${merged.modelName}.`);
+  };
+
+  const deleteBrandDesktopModel = (id: string) => {
+    const target = brandDesktopModels.find((m) => m.id === id);
+    const linkedConfigs = brandDesktopConfigurations.filter((c) => c.modelId === id);
+
+    setBrandDesktopModels((prev) => prev.filter((m) => m.id !== id));
+    setBrandDesktopConfigurations((prev) => prev.filter((c) => c.modelId !== id));
+
+    deleteDoc(doc(db, 'brandDesktopModels', id)).catch((err) => {
+      console.warn('Failed to delete brand desktop model:', err);
+    });
+    linkedConfigs.forEach((cfg) => {
+      deleteDoc(doc(db, 'brandDesktopConfigurations', cfg.id)).catch(() => {});
+    });
+
+    if (target) {
+      logActivity('Delete Brand Desktop Model', 'Quotations', target.modelName, `Deleted model ${target.modelName} and ${linkedConfigs.length} configuration(s).`);
+    }
+  };
+
+  const addBrandDesktopConfiguration = (
+    cfgData: Omit<BrandDesktopConfiguration, 'id' | 'createdAt' | 'updatedAt'>
+  ): BrandDesktopConfiguration => {
+    const now = new Date().toISOString();
+    const id = `bdcfg-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+    const newCfg: BrandDesktopConfiguration = {
+      ...cfgData,
+      id,
+      createdAt: now,
+      updatedAt: now,
+    };
+
+    setBrandDesktopConfigurations((prev) => [...prev, newCfg]);
+    setDoc(doc(db, 'brandDesktopConfigurations', id), sanitizeForFirestore(newCfg)).catch((err) => {
+      try {
+        handleFirestoreError(err, OperationType.WRITE, `brandDesktopConfigurations/${id}`);
+      } catch (e) {
+        console.warn('Failed to save brand desktop config:', e);
+      }
+    });
+    logActivity('Add Brand Desktop Variant', 'Quotations', newCfg.label, `Added configuration ${newCfg.label} (৳${newCfg.defaultSellingPrice}).`);
+    return newCfg;
+  };
+
+  const updateBrandDesktopConfiguration = (id: string, updates: Partial<BrandDesktopConfiguration>) => {
+    const target = brandDesktopConfigurations.find((c) => c.id === id);
+    if (!target) return;
+    const now = new Date().toISOString();
+    const merged: BrandDesktopConfiguration = { ...target, ...updates, updatedAt: now };
+
+    setBrandDesktopConfigurations((prev) => prev.map((c) => (c.id === id ? merged : c)));
+    setDoc(doc(db, 'brandDesktopConfigurations', id), sanitizeForFirestore(merged), { merge: true }).catch((err) => {
+      try {
+        handleFirestoreError(err, OperationType.UPDATE, `brandDesktopConfigurations/${id}`);
+      } catch (e) {
+        console.warn('Failed to update brand desktop config:', e);
+      }
+    });
+  };
+
+  const deleteBrandDesktopConfiguration = (id: string) => {
+    const target = brandDesktopConfigurations.find((c) => c.id === id);
+    setBrandDesktopConfigurations((prev) => prev.filter((c) => c.id !== id));
+    deleteDoc(doc(db, 'brandDesktopConfigurations', id)).catch((err) => {
+      console.warn('Failed to delete brand desktop config:', err);
+    });
+    if (target) {
+      logActivity('Delete Brand Desktop Variant', 'Quotations', target.label, `Removed variant ${target.label}.`);
+    }
+  };
+
+  // ==========================================
   // FULL DISASTER RECOVERY & BACKUP CENTER (10-YEAR SAFE)
   // ==========================================
   const autoBackupDebounceRef = React.useRef<any>(null);
@@ -6179,6 +6953,9 @@ export const AdminStoreProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       products,
       modelCatalog,
       orders,
+      quotations,
+      brandDesktopModels,
+      brandDesktopConfigurations,
       customers,
       adminUsers,
       inventoryTransactions,
@@ -6237,6 +7014,9 @@ export const AdminStoreProvider: React.FC<{ children: React.ReactNode }> = ({ ch
         modelCatalog: modelCatalog.length,
         inventory: stockUnits.length,
         orders: orders.length,
+        quotations: quotations.length,
+        brandDesktopModels: brandDesktopModels.length,
+        brandDesktopConfigurations: brandDesktopConfigurations.length,
         customers: customers.length,
         adminUsers: adminUsers.length,
         reviews: customerReviews.length,
@@ -6273,6 +7053,9 @@ export const AdminStoreProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       if (Array.isArray(backup.data.products)) setProducts(backup.data.products);
       if (Array.isArray(backup.data.modelCatalog)) setModelCatalog(backup.data.modelCatalog);
       if (Array.isArray(backup.data.orders)) setOrders(backup.data.orders);
+      if (Array.isArray(backup.data.quotations)) setQuotations(backup.data.quotations);
+      if (Array.isArray(backup.data.brandDesktopModels)) setBrandDesktopModels(backup.data.brandDesktopModels);
+      if (Array.isArray(backup.data.brandDesktopConfigurations)) setBrandDesktopConfigurations(backup.data.brandDesktopConfigurations);
       if (Array.isArray(backup.data.customers)) setCustomers(backup.data.customers);
       if (Array.isArray(backup.data.adminUsers) && backup.data.adminUsers.length > 0) setAdminUsers(backup.data.adminUsers);
       if (Array.isArray(backup.data.inventoryTransactions)) setInventoryTransactions(backup.data.inventoryTransactions);
@@ -6394,6 +7177,22 @@ export const AdminStoreProvider: React.FC<{ children: React.ReactNode }> = ({ ch
         updateOrderDetails,
         deleteOrder,
         clearAllOrders,
+        quotations,
+        generateNextQuotationNumber,
+        createQuotation,
+        updateQuotation,
+        updateQuotationStatus,
+        duplicateQuotation,
+        deleteQuotation,
+        convertQuotationToOrder,
+        brandDesktopModels,
+        brandDesktopConfigurations,
+        addBrandDesktopModel,
+        updateBrandDesktopModel,
+        deleteBrandDesktopModel,
+        addBrandDesktopConfiguration,
+        updateBrandDesktopConfiguration,
+        deleteBrandDesktopConfiguration,
         addCustomer,
         updateCustomer,
         deleteCustomer,

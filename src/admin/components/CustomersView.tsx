@@ -2,6 +2,9 @@ import React, { useState } from 'react';
 import { useAdminStore } from '../adminStore';
 import { useAdminAuth } from '../authContext';
 import { Customer } from '../types';
+import { Quotation } from '../types';
+import { QuotationDocumentModal } from './quotation/QuotationDocumentModal';
+import { formatBDT, QUOTATION_STATUS_META } from './quotation/quotationHelpers';
 import {
   Users,
   Search,
@@ -17,15 +20,19 @@ import {
   Save,
   Edit,
   Trash2,
+  FileCheck2,
+  Eye,
 } from 'lucide-react';
 
 export const CustomersView: React.FC = () => {
-  const { customers, addCustomer, updateCustomer, deleteCustomer, clearAllCustomers, exportDataAsCsv } = useAdminStore();
+  const { customers, quotations, addCustomer, updateCustomer, deleteCustomer, clearAllCustomers, exportDataAsCsv } = useAdminStore();
   const { hasPermission } = useAdminAuth();
 
   const [search, setSearch] = useState('');
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
   const [editingCustomer, setEditingCustomer] = useState<Customer | null>(null);
+  const [historyCustomer, setHistoryCustomer] = useState<Customer | null>(null);
+  const [viewingCustomerQuote, setViewingCustomerQuote] = useState<Quotation | null>(null);
 
   const [name, setName] = useState('');
   const [phone, setPhone] = useState('');
@@ -157,6 +164,13 @@ export const CustomersView: React.FC = () => {
                 filteredCustomers.map((c) => {
                   const displayName = c.fullName || (c as any).name || 'Customer';
                   const displayPhone = c.phoneNumber || (c as any).phone || '';
+                  const cleanCustPhone = displayPhone.replace(/\D/g, '');
+                  const custQuotes = (quotations || []).filter(
+                    (q) =>
+                      q.customerId === c.id ||
+                      (cleanCustPhone.length >= 6 &&
+                        (q.customerPhone || '').replace(/\D/g, '') === cleanCustPhone)
+                  );
                   const totalSpent = c.totalSpending ?? (c as any).totalSpent ?? 0;
                   return (
                   <tr key={c.id} className="hover:bg-slate-800/40 transition">
@@ -175,8 +189,18 @@ export const CustomersView: React.FC = () => {
                       <div className="text-[10px] text-slate-400 truncate max-w-xs">{c.address}</div>
                     </td>
 
-                    <td className="py-3 px-3 text-center font-bold font-mono text-blue-400">
-                      {c.totalOrders || 0}
+                    <td className="py-3 px-3 text-center">
+                      <div className="font-bold font-mono text-blue-400">{c.totalOrders || 0}</div>
+                      {custQuotes.length > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => setHistoryCustomer(c)}
+                          className="mt-0.5 text-[10px] font-bold px-2 py-0.5 rounded bg-indigo-500/15 text-indigo-300 border border-indigo-500/30 hover:bg-indigo-500/25 transition inline-flex items-center gap-1"
+                        >
+                          <FileCheck2 className="w-2.5 h-2.5" />
+                          <span>{custQuotes.length} Quote{custQuotes.length > 1 ? 's' : ''}</span>
+                        </button>
+                      )}
                     </td>
 
                     <td className="py-3 px-3 font-mono font-bold text-emerald-400">
@@ -489,6 +513,78 @@ export const CustomersView: React.FC = () => {
             </form>
           </div>
         </div>
+      )}
+
+      {/* Customer Quotation History Modal */}
+      {historyCustomer && (
+        <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="bg-slate-900 border border-slate-800 w-full max-w-2xl rounded-2xl p-5 shadow-2xl space-y-4 text-xs">
+            <div className="flex items-center justify-between pb-3 border-b border-slate-800">
+              <div>
+                <h3 className="text-sm font-bold text-white flex items-center gap-2">
+                  <FileCheck2 className="w-4 h-4 text-indigo-400" />
+                  <span>Quotation History — {historyCustomer.fullName}</span>
+                </h3>
+                <p className="text-[11px] text-slate-400 font-mono">{historyCustomer.phoneNumber}</p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setHistoryCustomer(null)}
+                className="text-slate-400 hover:text-white"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="max-h-80 overflow-y-auto divide-y divide-slate-800 border border-slate-800 rounded-xl bg-slate-950/70">
+              {(quotations || [])
+                .filter((q) => {
+                  const cleanPhone = (historyCustomer.phoneNumber || '').replace(/\D/g, '');
+                  return (
+                    q.customerId === historyCustomer.id ||
+                    (cleanPhone.length >= 6 &&
+                      (q.customerPhone || '').replace(/\D/g, '') === cleanPhone)
+                  );
+                })
+                .map((q) => {
+                  const meta = QUOTATION_STATUS_META[q.status] || QUOTATION_STATUS_META.draft;
+                  return (
+                    <div key={q.id} className="p-3 flex flex-wrap items-center justify-between gap-2">
+                      <div>
+                        <div className="font-mono font-bold text-white">{q.quotationNumber}</div>
+                        <div className="text-[11px] text-slate-400">
+                          {q.quotationDate} • {q.items.length} item(s) • Valid until {q.validUntil}
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-2.5">
+                        <span className={`text-[10px] font-bold uppercase px-2 py-0.5 rounded border ${meta.badgeClass}`}>
+                          {meta.label}
+                        </span>
+                        <span className="font-mono font-bold text-emerald-400 tabular-nums">
+                          {formatBDT(q.grandTotal)}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => setViewingCustomerQuote(q)}
+                          className="bg-blue-600/20 hover:bg-blue-600/35 text-blue-300 border border-blue-500/35 px-2.5 py-1 rounded-lg font-bold flex items-center gap-1"
+                        >
+                          <Eye className="w-3.5 h-3.5" />
+                          <span>View PDF</span>
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {viewingCustomerQuote && (
+        <QuotationDocumentModal
+          quotation={viewingCustomerQuote}
+          onClose={() => setViewingCustomerQuote(null)}
+        />
       )}
 
     </div>

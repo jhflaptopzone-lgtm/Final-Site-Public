@@ -111,6 +111,20 @@ service cloud.firestore {
     match /imageHistory/{historyId} {
       allow read, write: if true;
     }
+
+    // 22. Quotations Collection (Laptop, Custom Desktop PC & Brand Desktop Quotations)
+    match /quotations/{quotationId} {
+      allow read, write: if true;
+    }
+
+    // 23. Brand Desktop / Tower PC Model Database
+    match /brandDesktopModels/{modelId} {
+      allow read, write: if true;
+    }
+
+    // 24. Brand Desktop / Tower PC Configuration Variants
+    match /brandDesktopConfigurations/{configId} {
+      allow read, write: if true;
+    }
   }
 }
-

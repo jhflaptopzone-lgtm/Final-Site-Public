@@ -11,6 +11,7 @@ import {
 } from './src/utils/dellLatitudeCatalogSpec.ts';
 import { registerLaptopImageRoutes } from './server/laptopImageManager.ts';
 import { registerServiceVoucherRoutes } from './server/serviceVoucherPdf.ts';
+import { registerQuotationRoutes } from './server/quotationService.ts';
 import { injectShareMetaTags } from './server/shareMeta.ts';
 import { parseShareRoute } from './src/utils/shareLinks.ts';
 import { getValidatedServerEnv, logValidatedServerEnvSummary } from './server/envConfig.ts';
@@ -584,11 +585,15 @@ async function startServer() {
   // Public Service Zone Voucher / Invoice PDF Routes
   registerServiceVoucherRoutes(app);
 
+  // JHF Quotation Management System (PDF + BD Retailer Price Suggestions)
+  registerQuotationRoutes(app);
+
   const isSharePageGetRequest = (req: Request) => {
     if (req.method !== 'GET') return false;
     if (
       req.path.startsWith('/api/') ||
       req.path.startsWith('/service-voucher/') ||
+      req.path.startsWith('/quotation-pdf/') ||
       req.path.startsWith('/src/') ||
       req.path.startsWith('/@') ||
       req.path.startsWith('/node_modules/') ||

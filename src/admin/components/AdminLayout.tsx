@@ -50,6 +50,7 @@ import {
   Server,
   Star,
   Image as ImageIcon,
+  FileCheck2,
 } from 'lucide-react';
 import { SalesInvoiceModal } from './SalesInvoiceModal';
 import { CommandPaletteModal } from './CommandPaletteModal';
@@ -58,6 +59,7 @@ export type AdminModule =
   | 'dashboard'
   | 'recondition'
   | 'products'
+  | 'quotations'
   | 'image_manager'
   | 'latitude_inventory'
   | 'add_product'
@@ -137,6 +139,7 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
     markAllNotificationsRead,
     products,
     orders,
+    quotations,
     emiPlans,
     reconditionSummary,
     services,
@@ -178,6 +181,7 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
   const unreadNotifs = notifications.filter((n) => !n.isRead);
   const lowStockCount = products.filter((p) => !p.isDeleted && p.stockQuantity <= p.minimumStockAlert).length;
   const pendingOrdersCount = orders.filter((o) => ['new', 'pending'].includes(o.orderStatus)).length;
+  const pendingQuotationsCount = (quotations || []).filter((q) => ['draft', 'pending', 'sent'].includes(q.status)).length;
   const overdueEmiCount = (emiPlans || []).filter((p) => p.isOverdue || p.status === 'overdue').length;
   const activeServicesCount = (services || []).filter((s) => s.status !== 'DELIVERED').length;
   const warrantyClaimsCount = (warrantyClaims || []).length;
@@ -205,6 +209,7 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
       items: [
         { id: 'orders', label: 'Orders', icon: ShoppingCart, count: pendingOrdersCount, countColor: 'bg-rose-500', permission: 'Orders' },
         { id: 'products', label: 'Products', icon: Laptop, permission: 'Products' },
+        { id: 'quotations', label: 'Quotation', icon: FileCheck2, count: pendingQuotationsCount, countColor: 'bg-blue-500', permission: 'Sales' },
         { id: 'image_manager', label: 'AI Image Finder', icon: ImageIcon, permission: 'Products' },
         { id: 'latitude_inventory', label: 'Dell Latitude Import', icon: Sparkles, permission: 'Products' },
         { id: 'inventory', label: 'Inventory', icon: Boxes, count: lowStockCount, countColor: 'bg-amber-500', permission: 'Inventory' },
