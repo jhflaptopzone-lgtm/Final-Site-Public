@@ -58,7 +58,7 @@ export interface MasterAccountConfig {
 export const DEFAULT_MASTER_USERS: MasterAccountConfig[] = [
   {
     usernames: ['jhfboss', 'jhflaptopzone@gmail.com', 'jhf', 'jahid', '01935693071', '01935-693071', '+8801935693071', 'admin'],
-    passwords: ['J@hf693071', 'j@hf693071', 'admin123', 'Admin123', 'jhfboss123', '01935693071', 'jhf693071', 'jhf123'],
+    passwords: ['J@#f693071', 'j@#f693071', 'J@hf693071', 'j@hf693071', 'admin123', 'Admin123', 'jhfboss123', '01935693071', 'jhf693071', 'jhf123'],
     profile: {
       uid: 'user-superadmin-root',
       name: 'MD. Jahid Hasan (Super Admin)',
@@ -70,7 +70,7 @@ export const DEFAULT_MASTER_USERS: MasterAccountConfig[] = [
   },
   {
     usernames: ['admin', 'admin@jhflaptopzone.com', 'administrator', 'root'],
-    passwords: ['admin123', 'Admin123', 'J@hf693071', 'j@hf693071', 'jhf123'],
+    passwords: ['admin123', 'Admin123', 'J@#f693071', 'j@#f693071', 'J@hf693071', 'j@hf693071', 'jhf123'],
     profile: {
       uid: 'user-superadmin-admin',
       name: 'System Administrator',
@@ -671,13 +671,13 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
 
     if (role === 'sales_staff') {
-      if (['Orders', 'Customers', 'Sales', 'Reviews', 'Comments'].includes(moduleName)) return true;
+      if (['Orders', 'Customers', 'Sales', 'Reviews', 'Comments', 'ERP'].includes(moduleName)) return true;
       if (moduleName === 'Products' && action === 'read') return true;
       return false;
     }
 
     if (role === 'inventory_staff') {
-      if (['Inventory', 'Products', 'Suppliers'].includes(moduleName)) return true;
+      if (['Inventory', 'Products', 'Suppliers', 'ERP'].includes(moduleName)) return true;
       return false;
     }
 

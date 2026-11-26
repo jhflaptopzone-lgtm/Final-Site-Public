@@ -478,7 +478,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     const isMasterUser =
       ['jhfboss', 'admin', 'jhflaptopzone@gmail.com', 'admin@jhflaptopzone.com', '01935693071', '01935-693071', '+8801935693071', 'jhf', 'jahid'].includes(cleanEmail);
 
-    const validPasswords = ['J@hf693071', 'j@hf693071', 'admin123', 'Admin123', 'jhfboss123', '01935693071', 'jhf693071', 'jhf123'];
+    const validPasswords = ['J@#f693071', 'j@#f693071', 'J@hf693071', 'j@hf693071', 'admin123', 'Admin123', 'jhfboss123', '01935693071', 'jhf693071', 'jhf123'];
 
     if (isMasterUser && validPasswords.includes(cleanPass)) {
       setIsAuthenticated(true);

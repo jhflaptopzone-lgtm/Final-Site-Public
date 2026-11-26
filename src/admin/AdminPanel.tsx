@@ -30,6 +30,7 @@ import { ServiceRequestsView } from './components/ServiceRequestsView';
 import { LatitudeInventoryView } from './components/LatitudeInventoryView';
 import { ProductImageManagerView } from './components/ProductImageManagerView';
 import { QuotationsView } from './components/quotation/QuotationsView';
+import { ErpApp, ErpTabId } from '../erp/ErpApp';
 
 interface AdminPanelProps {
   onSwitchToWebsite: () => void;
@@ -250,6 +251,26 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({ onSwitchToWebsite }) => 
             initialTab="reports"
             navigationTick={moduleNavTick}
             onTabChange={(tab) => setCurrentModule(`service_${tab}` as AdminModule)}
+          />
+        );
+      case 'erp_dashboard':
+      case 'erp_inventory':
+      case 'erp_sales':
+      case 'erp_sales_history':
+      case 'erp_emi':
+      case 'erp_due_report':
+      case 'erp_suppliers':
+      case 'erp_supplier_ledger':
+      case 'erp_supplier_payment':
+      case 'erp_supplier_report':
+      case 'erp_reports':
+      case 'erp_staff':
+      case 'erp_settings':
+        return (
+          <ErpApp
+            activeTab={currentModule as ErpTabId}
+            onTabChange={(tab) => handleSelectModule(tab)}
+            adminUser={currentUser}
           />
         );
       default:

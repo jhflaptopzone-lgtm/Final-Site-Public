@@ -12,6 +12,7 @@ import {
 import { registerLaptopImageRoutes } from './server/laptopImageManager.ts';
 import { registerServiceVoucherRoutes } from './server/serviceVoucherPdf.ts';
 import { registerQuotationRoutes } from './server/quotationService.ts';
+import { registerErpRoutes, initErpDb } from './server/erp/erpRoutes.ts';
 import { injectShareMetaTags } from './server/shareMeta.ts';
 import { parseShareRoute } from './src/utils/shareLinks.ts';
 import { getValidatedServerEnv, logValidatedServerEnvSummary } from './server/envConfig.ts';
@@ -588,12 +589,16 @@ async function startServer() {
   // JHF Quotation Management System (PDF + BD Retailer Price Suggestions)
   registerQuotationRoutes(app);
 
+  // JHF Integrated ERP System Routes (Inventory, POS Sales, EMI, Suppliers, Cloud Sync)
+  registerErpRoutes(app);
+
   const isSharePageGetRequest = (req: Request) => {
     if (req.method !== 'GET') return false;
     if (
       req.path.startsWith('/api/') ||
       req.path.startsWith('/service-voucher/') ||
       req.path.startsWith('/quotation-pdf/') ||
+      req.path.startsWith('/invoices/') ||
       req.path.startsWith('/src/') ||
       req.path.startsWith('/@') ||
       req.path.startsWith('/node_modules/') ||
@@ -618,7 +623,13 @@ async function startServer() {
   if (!useProductionStatic) {
     const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({
-      server: { middlewareMode: true },
+      server: {
+        middlewareMode: true,
+        hmr: false,
+        watch: {
+          ignored: ['**/jhf_erp.db*', '**/uploads/**', '**/dist/**'],
+        },
+      },
       appType: 'spa',
     });
 
@@ -658,9 +669,25 @@ async function startServer() {
     });
   }
 
-  app.listen(PORT, '0.0.0.0', () => {
+  const server = app.listen(PORT, '0.0.0.0', () => {
     console.log(`JHF Laptop Zone full-stack server running at http://0.0.0.0:${PORT}`);
+    setTimeout(() => {
+      initErpDb().catch((err) => {
+        console.error('Failed to initialize ERP database:', err);
+      });
+    }, 150);
   });
+
+  server.keepAliveTimeout = 65000;
+  server.headersTimeout = 66000;
 }
+
+process.on('unhandledRejection', (reason) => {
+  console.error('Unhandled Promise Rejection:', reason);
+});
+
+process.on('uncaughtException', (err) => {
+  console.error('Uncaught Exception:', err);
+});
 
 startServer();

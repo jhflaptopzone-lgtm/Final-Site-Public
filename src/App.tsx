@@ -5,6 +5,7 @@ import { AdminStoreProvider } from './admin/adminStore';
 import { CustomerProvider } from './context/CustomerContext';
 import { LanguageProvider } from './context/LanguageContext';
 import { AdminPanel as EnterpriseAdminPanel } from './admin/AdminPanel';
+import { ErpPublicInvoiceRoute } from './erp/ErpApp';
 import { Navbar } from './components/Navbar';
 import { HeroSection } from './components/HeroSection';
 import { LaptopCatalog } from './components/LaptopCatalog';
@@ -461,6 +462,10 @@ function AppContent() {
 }
 
 export default function App() {
+  if (typeof window !== 'undefined' && window.location.pathname.startsWith('/invoice/view/')) {
+    return <ErpPublicInvoiceRoute />;
+  }
+
   return (
     <StoreProvider>
       <AdminAuthProvider>

@@ -17,6 +17,7 @@ import {
   Terminal,
   Activity,
   FileCheck2,
+  Building2,
 } from 'lucide-react';
 import { AdminModule } from './AdminLayout';
 
@@ -54,6 +55,14 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
       icon: Terminal,
       shortcut: 'G D',
       action: () => onNavigate('dashboard'),
+    },
+    {
+      id: 'cmd-open-erp',
+      label: 'Open ERP Dashboard',
+      category: 'System',
+      icon: Building2,
+      shortcut: 'G E',
+      action: () => onNavigate('erp_dashboard'),
     },
     {
       id: 'cmd-search-product',

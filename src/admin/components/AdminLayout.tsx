@@ -51,6 +51,13 @@ import {
   Star,
   Image as ImageIcon,
   FileCheck2,
+  Building2,
+  Store,
+  CalendarClock,
+  FileBarChart,
+  Users2,
+  UserCog,
+  Sliders,
 } from 'lucide-react';
 import { SalesInvoiceModal } from './SalesInvoiceModal';
 import { CommandPaletteModal } from './CommandPaletteModal';
@@ -106,7 +113,21 @@ export type AdminModule =
   | 'service_invoices'
   | 'service_reports'
   // CUSTOMER SERVICE REQUESTS
-  | 'service_requests';
+  | 'service_requests'
+  // INTEGRATED ERP SYSTEM
+  | 'erp_dashboard'
+  | 'erp_inventory'
+  | 'erp_sales'
+  | 'erp_sales_history'
+  | 'erp_emi'
+  | 'erp_due_report'
+  | 'erp_suppliers'
+  | 'erp_supplier_ledger'
+  | 'erp_supplier_payment'
+  | 'erp_supplier_report'
+  | 'erp_reports'
+  | 'erp_staff'
+  | 'erp_settings';
 
 interface AdminLayoutProps {
   currentModule: AdminModule;
@@ -202,6 +223,24 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
       group: 'COMMAND CENTER',
       items: [
         { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard, permission: 'Dashboard' },
+      ],
+    },
+    {
+      group: 'ERP SYSTEM',
+      items: [
+        { id: 'erp_dashboard', label: 'ERP Dashboard', icon: Activity, permission: 'ERP' },
+        { id: 'erp_inventory', label: 'ERP Inventory', icon: Laptop, permission: 'ERP' },
+        { id: 'erp_sales', label: 'Sales / POS', icon: Store, permission: 'ERP' },
+        { id: 'erp_sales_history', label: 'Sales History', icon: ClipboardList, permission: 'ERP' },
+        { id: 'erp_emi', label: 'EMI / Dues', icon: CalendarClock, permission: 'ERP' },
+        { id: 'erp_due_report', label: 'Due Report', icon: FileBarChart, permission: 'ERP' },
+        { id: 'erp_suppliers', label: 'ERP Suppliers', icon: Users2, permission: 'ERP' },
+        { id: 'erp_supplier_ledger', label: 'Supplier Ledger', icon: FileText, permission: 'ERP' },
+        { id: 'erp_supplier_payment', label: 'Supplier Payment', icon: CreditCard, permission: 'ERP' },
+        { id: 'erp_supplier_report', label: 'Supplier Report', icon: FileSpreadsheet, permission: 'ERP' },
+        { id: 'erp_reports', label: 'ERP Reports', icon: BarChart3, permission: 'ERP' },
+        { id: 'erp_staff', label: 'ERP Staff', icon: UserCog, permission: 'ERP' },
+        { id: 'erp_settings', label: 'ERP Settings', icon: Sliders, permission: 'ERP' },
       ],
     },
     {
@@ -660,7 +699,13 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
         </header>
 
         {/* Dynamic View Injection */}
-        <main className="flex-1 p-4 sm:p-6 lg:p-8 max-w-7xl w-full mx-auto space-y-6">
+        <main
+          className={
+            currentModule.startsWith('erp_')
+              ? 'flex-1 p-4 sm:p-6 max-w-[1600px] w-full mx-auto space-y-6'
+              : 'flex-1 p-4 sm:p-6 lg:p-8 max-w-7xl w-full mx-auto space-y-6'
+          }
+        >
           {children}
         </main>
 
