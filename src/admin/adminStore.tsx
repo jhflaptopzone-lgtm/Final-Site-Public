@@ -82,6 +82,7 @@ import {
 import { db, handleFirestoreError, OperationType, sanitizeForFirestore } from './firebase';
 import { ServiceRequest, ServiceRequestStatus, ServiceRequestAuditLog } from '../types/serviceRequest';
 import { INITIAL_SERVICE_REQUESTS } from './data/serviceRequestInitialData';
+import { safeReadJson, safeWriteJson } from '../utils/safeStorage';
 
 export const BUSINESS_INFO = {
   name: 'JHF Laptop Zone',
@@ -2208,141 +2209,115 @@ export const AdminStoreProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     return [...orderedOfficial, ...customOthers];
   };
 
-  // State with LocalStorage persistent backing
+  // State with Resilient LocalStorage persistent backing
   const [products, setProducts] = useState<Product[]>(() => {
+    const fallback = isDummyDataCleared() ? [] : INITIAL_PRODUCTS;
+    const baseList = safeReadJson<Product[]>('jhf_admin_products', fallback);
     try {
-      const saved = localStorage.getItem('jhf_admin_products');
-      const baseList: Product[] = saved
-        ? JSON.parse(saved)
-        : isDummyDataCleared()
-        ? []
-        : INITIAL_PRODUCTS;
       if (!localStorage.getItem(CATALOG_BDSTALL_SYNC_KEY)) {
         return mergeOfficialCatalogProducts(baseList);
       }
-      return baseList;
     } catch {
-      return INITIAL_PRODUCTS;
+      // ignore
     }
+    return baseList;
   });
 
   const [orders, setOrders] = useState<Order[]>(() => {
-    const saved = localStorage.getItem('jhf_admin_orders');
-    if (saved) return JSON.parse(saved);
-    return isDummyDataCleared() ? [] : INITIAL_ORDERS;
+    const raw = safeReadJson<Order[]>('jhf_admin_orders', isDummyDataCleared() ? [] : INITIAL_ORDERS);
+    return raw.map((o) => ({
+      ...o,
+      items: Array.isArray(o?.items) ? o.items : [],
+      timeline: Array.isArray(o?.timeline) ? o.timeline : [],
+      totalAmount: Number(o?.totalAmount || 0),
+    }));
   });
 
   const [quotations, setQuotations] = useState<Quotation[]>(() => {
-    try {
-      const saved = localStorage.getItem('jhf_admin_quotations');
-      return saved ? JSON.parse(saved) : [];
-    } catch {
-      return [];
-    }
+    const raw = safeReadJson<Quotation[]>('jhf_admin_quotations', []);
+    return raw.map((q) => ({
+      ...q,
+      items: Array.isArray(q?.items) ? q.items : [],
+    }));
   });
 
   const [brandDesktopModels, setBrandDesktopModels] = useState<BrandDesktopModel[]>(() => {
-    try {
-      const saved = localStorage.getItem('jhf_admin_brand_desktop_models');
-      if (saved) {
-        const parsed = JSON.parse(saved) as BrandDesktopModel[];
-        if (Array.isArray(parsed) && parsed.length > 0) {
-          if (localStorage.getItem('jhf_brand_desktop_seed_ver') !== BRAND_DESKTOP_SEED_VERSION) {
-            const existingIds = new Set(parsed.map((m) => m.id));
-            const missing = INITIAL_BRAND_DESKTOP_MODELS.filter((m) => !existingIds.has(m.id));
-            return missing.length > 0 ? [...parsed, ...missing] : parsed;
-          }
-          return parsed;
+    const parsed = safeReadJson<BrandDesktopModel[]>('jhf_admin_brand_desktop_models', []);
+    if (parsed.length > 0) {
+      try {
+        if (localStorage.getItem('jhf_brand_desktop_seed_ver') !== BRAND_DESKTOP_SEED_VERSION) {
+          const existingIds = new Set(parsed.map((m) => m.id));
+          const missing = INITIAL_BRAND_DESKTOP_MODELS.filter((m) => !existingIds.has(m.id));
+          return missing.length > 0 ? [...parsed, ...missing] : parsed;
         }
+      } catch {
+        // ignore
       }
-    } catch {
-      // fallback to defaults
+      return parsed;
     }
     return INITIAL_BRAND_DESKTOP_MODELS;
   });
 
   const [brandDesktopConfigurations, setBrandDesktopConfigurations] = useState<BrandDesktopConfiguration[]>(() => {
-    try {
-      const saved = localStorage.getItem('jhf_admin_brand_desktop_configs');
-      if (saved) {
-        const parsed = JSON.parse(saved) as BrandDesktopConfiguration[];
-        if (Array.isArray(parsed) && parsed.length > 0) {
-          if (localStorage.getItem('jhf_brand_desktop_seed_ver') !== BRAND_DESKTOP_SEED_VERSION) {
-            const existingIds = new Set(parsed.map((c) => c.id));
-            const missing = INITIAL_BRAND_DESKTOP_CONFIGURATIONS.filter((c) => !existingIds.has(c.id));
-            return missing.length > 0 ? [...parsed, ...missing] : parsed;
-          }
-          return parsed;
+    const parsed = safeReadJson<BrandDesktopConfiguration[]>('jhf_admin_brand_desktop_configs', []);
+    if (parsed.length > 0) {
+      try {
+        if (localStorage.getItem('jhf_brand_desktop_seed_ver') !== BRAND_DESKTOP_SEED_VERSION) {
+          const existingIds = new Set(parsed.map((c) => c.id));
+          const missing = INITIAL_BRAND_DESKTOP_CONFIGURATIONS.filter((c) => !existingIds.has(c.id));
+          return missing.length > 0 ? [...parsed, ...missing] : parsed;
         }
+      } catch {
+        // ignore
       }
-    } catch {
-      // fallback to defaults
+      return parsed;
     }
     return INITIAL_BRAND_DESKTOP_CONFIGURATIONS;
   });
 
-  const [customers, setCustomers] = useState<Customer[]>(() => {
-    const saved = localStorage.getItem('jhf_admin_customers');
-    if (saved) return JSON.parse(saved);
-    return isDummyDataCleared() ? [] : INITIAL_CUSTOMERS;
-  });
+  const [customers, setCustomers] = useState<Customer[]>(() =>
+    safeReadJson<Customer[]>('jhf_admin_customers', isDummyDataCleared() ? [] : INITIAL_CUSTOMERS)
+  );
 
-  const [inventoryTransactions, setInventoryTransactions] = useState<InventoryTransaction[]>(() => {
-    const saved = localStorage.getItem('jhf_admin_inventory_tx');
-    return saved ? JSON.parse(saved) : [];
-  });
+  const [inventoryTransactions, setInventoryTransactions] = useState<InventoryTransaction[]>(() =>
+    safeReadJson<InventoryTransaction[]>('jhf_admin_inventory_tx', [])
+  );
 
-  const [suppliers, setSuppliers] = useState<Supplier[]>(() => {
-    const saved = localStorage.getItem('jhf_admin_suppliers');
-    if (saved) return JSON.parse(saved);
-    return isDummyDataCleared() ? [] : INITIAL_SUPPLIERS;
-  });
+  const [suppliers, setSuppliers] = useState<Supplier[]>(() =>
+    safeReadJson<Supplier[]>('jhf_admin_suppliers', isDummyDataCleared() ? [] : INITIAL_SUPPLIERS)
+  );
 
-  const [stockUnits, setStockUnits] = useState<StockUnit[]>(() => {
-    const saved = localStorage.getItem('jhf_admin_stock_units');
-    if (saved) return JSON.parse(saved);
-    return isDummyDataCleared() ? [] : INITIAL_STOCK_UNITS;
-  });
+  const [stockUnits, setStockUnits] = useState<StockUnit[]>(() =>
+    safeReadJson<StockUnit[]>('jhf_admin_stock_units', isDummyDataCleared() ? [] : INITIAL_STOCK_UNITS)
+  );
 
-  const [supplierPurchases, setSupplierPurchases] = useState<SupplierPurchase[]>(() => {
-    const saved = localStorage.getItem('jhf_admin_supplier_purchases');
-    if (saved) return JSON.parse(saved);
-    return isDummyDataCleared() ? [] : INITIAL_SUPPLIER_PURCHASES;
-  });
+  const [supplierPurchases, setSupplierPurchases] = useState<SupplierPurchase[]>(() =>
+    safeReadJson<SupplierPurchase[]>('jhf_admin_supplier_purchases', isDummyDataCleared() ? [] : INITIAL_SUPPLIER_PURCHASES)
+  );
 
-  const [supplierPayments, setSupplierPayments] = useState<SupplierPayment[]>(() => {
-    const saved = localStorage.getItem('jhf_admin_supplier_payments');
-    if (saved) return JSON.parse(saved);
-    return isDummyDataCleared() ? [] : INITIAL_SUPPLIER_PAYMENTS;
-  });
+  const [supplierPayments, setSupplierPayments] = useState<SupplierPayment[]>(() =>
+    safeReadJson<SupplierPayment[]>('jhf_admin_supplier_payments', isDummyDataCleared() ? [] : INITIAL_SUPPLIER_PAYMENTS)
+  );
 
-  const [emiPlans, setEmiPlans] = useState<EmiPlan[]>(() => {
-    const saved = localStorage.getItem('jhf_admin_emi_plans');
-    if (saved) return JSON.parse(saved);
-    return isDummyDataCleared() ? [] : INITIAL_EMI_PLANS;
-  });
+  const [emiPlans, setEmiPlans] = useState<EmiPlan[]>(() =>
+    safeReadJson<EmiPlan[]>('jhf_admin_emi_plans', isDummyDataCleared() ? [] : INITIAL_EMI_PLANS)
+  );
 
-  const [backupLogs, setBackupLogs] = useState<BackupLog[]>(() => {
-    const saved = localStorage.getItem('jhf_admin_backup_logs');
-    return saved ? JSON.parse(saved) : INITIAL_BACKUP_LOGS;
-  });
+  const [backupLogs, setBackupLogs] = useState<BackupLog[]>(() =>
+    safeReadJson<BackupLog[]>('jhf_admin_backup_logs', INITIAL_BACKUP_LOGS)
+  );
 
-  const [reconditionLaptops, setReconditionLaptops] = useState<ReconditionLaptop[]>(() => {
-    const saved = localStorage.getItem('jhf_admin_recondition_laptops');
-    if (saved) return JSON.parse(saved);
-    return isDummyDataCleared() ? [] : INITIAL_RECONDITION_LAPTOPS;
-  });
+  const [reconditionLaptops, setReconditionLaptops] = useState<ReconditionLaptop[]>(() =>
+    safeReadJson<ReconditionLaptop[]>('jhf_admin_recondition_laptops', isDummyDataCleared() ? [] : INITIAL_RECONDITION_LAPTOPS)
+  );
 
-  const [expenses, setExpenses] = useState<Expense[]>(() => {
-    const saved = localStorage.getItem('jhf_admin_expenses');
-    if (saved) return JSON.parse(saved);
-    return isDummyDataCleared() ? [] : INITIAL_EXPENSES;
-  });
+  const [expenses, setExpenses] = useState<Expense[]>(() =>
+    safeReadJson<Expense[]>('jhf_admin_expenses', isDummyDataCleared() ? [] : INITIAL_EXPENSES)
+  );
 
-  const [notifications, setNotifications] = useState<AdminNotification[]>(() => {
-    const saved = localStorage.getItem('jhf_admin_notifications');
-    return saved ? JSON.parse(saved) : INITIAL_NOTIFICATIONS;
-  });
+  const [notifications, setNotifications] = useState<AdminNotification[]>(() =>
+    safeReadJson<AdminNotification[]>('jhf_admin_notifications', INITIAL_NOTIFICATIONS)
+  );
 
   const [settings, setSettings] = useState<WebsiteSettings>(() => {
     const saved = localStorage.getItem('jhf_admin_settings');
@@ -2444,15 +2419,14 @@ export const AdminStoreProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     }
   });
 
-  const [bloggerSettings, setBloggerSettings] = useState<BloggerSettings>(() => {
-    const saved = localStorage.getItem('jhf_admin_blogger_settings');
-    return saved ? JSON.parse(saved) : {
+  const [bloggerSettings, setBloggerSettings] = useState<BloggerSettings>(() =>
+    safeReadJson<BloggerSettings>('jhf_admin_blogger_settings', {
       blogId: 'jhflaptopzone.blogspot.com',
       apiKey: '',
       clientId: '',
       autoSyncToBlogger: true,
-    };
-  });
+    })
+  );
 
   const [activityLogs, setActivityLogs] = useState<ActivityLog[]>(() => {
     try {
@@ -2571,70 +2545,50 @@ export const AdminStoreProvider: React.FC<{ children: React.ReactNode }> = ({ ch
   });
 
   useEffect(() => {
-    localStorage.setItem('jhf_admin_service_requests', JSON.stringify(serviceRequests));
+    safeWriteJson('jhf_admin_service_requests', serviceRequests);
   }, [serviceRequests]);
 
-  // Disaster Recovery Full System Backups
-  const [fullBackups, setFullBackups] = useState<FullSystemBackup[]>(() => {
-    try {
-      const saved = localStorage.getItem('jhf_admin_full_backups');
-      return saved ? JSON.parse(saved) : [];
-    } catch {
-      return [];
-    }
-  });
+  // Disaster Recovery Full System Backups (Full history lives in IndexedDB Vault; keep localStorage light)
+  const [fullBackups, setFullBackups] = useState<FullSystemBackup[]>(() =>
+    safeReadJson<FullSystemBackup[]>('jhf_admin_full_backups', [])
+  );
 
   // BDStall Import Audit History
-  const [bdstallImportHistory, setBdstallImportHistory] = useState<BdstallImportBatch[]>(() => {
-    try {
-      const saved = localStorage.getItem('jhf_admin_bdstall_imports');
-      return saved ? JSON.parse(saved) : [];
-    } catch {
-      return [];
-    }
-  });
+  const [bdstallImportHistory, setBdstallImportHistory] = useState<BdstallImportBatch[]>(() =>
+    safeReadJson<BdstallImportBatch[]>('jhf_admin_bdstall_imports', [])
+  );
 
   useEffect(() => {
-    localStorage.setItem('jhf_admin_bdstall_imports', JSON.stringify(bdstallImportHistory));
+    safeWriteJson('jhf_admin_bdstall_imports', bdstallImportHistory);
   }, [bdstallImportHistory]);
 
   // Universal Image History & Pending Auto-Image Queue
-  const [imageHistory, setImageHistory] = useState<ImageHistoryRecord[]>(() => {
-    try {
-      const saved = localStorage.getItem('jhf_admin_image_history');
-      return saved ? JSON.parse(saved) : [];
-    } catch {
-      return [];
-    }
-  });
+  const [imageHistory, setImageHistory] = useState<ImageHistoryRecord[]>(() =>
+    safeReadJson<ImageHistoryRecord[]>('jhf_admin_image_history', [])
+  );
 
   useEffect(() => {
-    localStorage.setItem('jhf_admin_image_history', JSON.stringify(imageHistory));
+    safeWriteJson('jhf_admin_image_history', imageHistory.slice(0, 150));
   }, [imageHistory]);
 
-  const [pendingAutoImageProductIds, setPendingAutoImageProductIds] = useState<string[]>(() => {
-    try {
-      const saved = localStorage.getItem('jhf_admin_pending_auto_images');
-      return saved ? JSON.parse(saved) : [];
-    } catch {
-      return [];
-    }
-  });
+  const [pendingAutoImageProductIds, setPendingAutoImageProductIds] = useState<string[]>(() =>
+    safeReadJson<string[]>('jhf_admin_pending_auto_images', [])
+  );
 
   useEffect(() => {
-    localStorage.setItem('jhf_admin_pending_auto_images', JSON.stringify(pendingAutoImageProductIds));
+    safeWriteJson('jhf_admin_pending_auto_images', pendingAutoImageProductIds);
   }, [pendingAutoImageProductIds]);
 
   useEffect(() => {
-    localStorage.setItem('jhf_admin_quotations', JSON.stringify(quotations));
+    safeWriteJson('jhf_admin_quotations', quotations);
   }, [quotations]);
 
   useEffect(() => {
-    localStorage.setItem('jhf_admin_brand_desktop_models', JSON.stringify(brandDesktopModels));
+    safeWriteJson('jhf_admin_brand_desktop_models', brandDesktopModels);
   }, [brandDesktopModels]);
 
   useEffect(() => {
-    localStorage.setItem('jhf_admin_brand_desktop_configs', JSON.stringify(brandDesktopConfigurations));
+    safeWriteJson('jhf_admin_brand_desktop_configs', brandDesktopConfigurations);
   }, [brandDesktopConfigurations]);
 
   // Storage persistence state (10-Year Safe Guarantee)
@@ -2677,118 +2631,119 @@ export const AdminStoreProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     });
   }, []);
 
-  // Save to localStorage on mutation
+  // Save to localStorage on mutation (resilient against quota exhaustion)
   useEffect(() => {
-    localStorage.setItem('jhf_admin_model_catalog', JSON.stringify(modelCatalog));
+    safeWriteJson('jhf_admin_model_catalog', modelCatalog);
   }, [modelCatalog]);
 
   useEffect(() => {
-    localStorage.setItem('jhf_admin_services', JSON.stringify(services));
+    safeWriteJson('jhf_admin_services', services);
   }, [services]);
 
   useEffect(() => {
-    localStorage.setItem('jhf_admin_service_engineers', JSON.stringify(serviceEngineers));
+    safeWriteJson('jhf_admin_service_engineers', serviceEngineers);
   }, [serviceEngineers]);
 
   useEffect(() => {
-    localStorage.setItem('jhf_admin_service_parts', JSON.stringify(serviceParts));
+    safeWriteJson('jhf_admin_service_parts', serviceParts);
   }, [serviceParts]);
 
   useEffect(() => {
-    localStorage.setItem('jhf_admin_warranty_claims', JSON.stringify(warrantyClaims));
+    safeWriteJson('jhf_admin_warranty_claims', warrantyClaims);
   }, [warrantyClaims]);
 
   useEffect(() => {
-    localStorage.setItem('jhf_admin_full_backups', JSON.stringify(fullBackups));
+    // Store at most the latest snapshot in localStorage if tiny; full history lives in IndexedDB Vault
+    const latest = fullBackups.slice(0, 1);
+    safeWriteJson('jhf_admin_full_backups', latest);
   }, [fullBackups]);
 
-  // Save to localStorage on mutation
   useEffect(() => {
-    localStorage.setItem('jhf_admin_products', JSON.stringify(products));
+    safeWriteJson('jhf_admin_products', products);
   }, [products]);
 
   useEffect(() => {
-    localStorage.setItem('jhf_admin_orders', JSON.stringify(orders));
+    safeWriteJson('jhf_admin_orders', orders);
   }, [orders]);
 
   useEffect(() => {
-    localStorage.setItem('jhf_admin_customers', JSON.stringify(customers));
+    safeWriteJson('jhf_admin_customers', customers);
   }, [customers]);
 
   useEffect(() => {
-    localStorage.setItem('jhf_admin_suppliers', JSON.stringify(suppliers));
+    safeWriteJson('jhf_admin_suppliers', suppliers);
   }, [suppliers]);
 
   useEffect(() => {
-    localStorage.setItem('jhf_admin_stock_units', JSON.stringify(stockUnits));
+    safeWriteJson('jhf_admin_stock_units', stockUnits);
   }, [stockUnits]);
 
   useEffect(() => {
-    localStorage.setItem('jhf_admin_supplier_purchases', JSON.stringify(supplierPurchases));
+    safeWriteJson('jhf_admin_supplier_purchases', supplierPurchases);
   }, [supplierPurchases]);
 
   useEffect(() => {
-    localStorage.setItem('jhf_admin_supplier_payments', JSON.stringify(supplierPayments));
+    safeWriteJson('jhf_admin_supplier_payments', supplierPayments);
   }, [supplierPayments]);
 
   useEffect(() => {
-    localStorage.setItem('jhf_admin_emi_plans', JSON.stringify(emiPlans));
+    safeWriteJson('jhf_admin_emi_plans', emiPlans);
   }, [emiPlans]);
 
   useEffect(() => {
-    localStorage.setItem('jhf_admin_backup_logs', JSON.stringify(backupLogs));
+    safeWriteJson('jhf_admin_backup_logs', backupLogs);
   }, [backupLogs]);
 
   useEffect(() => {
-    localStorage.setItem('jhf_admin_recondition_laptops', JSON.stringify(reconditionLaptops));
+    safeWriteJson('jhf_admin_recondition_laptops', reconditionLaptops);
   }, [reconditionLaptops]);
 
   useEffect(() => {
-    localStorage.setItem('jhf_admin_inventory_tx', JSON.stringify(inventoryTransactions));
+    safeWriteJson('jhf_admin_inventory_tx', inventoryTransactions);
   }, [inventoryTransactions]);
 
   useEffect(() => {
-    localStorage.setItem('jhf_admin_expenses', JSON.stringify(expenses));
+    safeWriteJson('jhf_admin_expenses', expenses);
   }, [expenses]);
 
   useEffect(() => {
-    localStorage.setItem('jhf_admin_notifications', JSON.stringify(notifications));
+    safeWriteJson('jhf_admin_notifications', notifications);
   }, [notifications]);
 
   useEffect(() => {
-    localStorage.setItem('jhf_admin_settings', JSON.stringify(settings));
+    safeWriteJson('jhf_admin_settings', settings);
   }, [settings]);
 
   useEffect(() => {
-    localStorage.setItem('jhf_admin_users_db', JSON.stringify(adminUsers));
+    safeWriteJson('jhf_admin_users_db', adminUsers);
   }, [adminUsers]);
 
   useEffect(() => {
-    localStorage.setItem('jhf_admin_blogger_settings', JSON.stringify(bloggerSettings));
+    safeWriteJson('jhf_admin_blogger_settings', bloggerSettings);
   }, [bloggerSettings]);
 
   useEffect(() => {
-    localStorage.setItem('jhf_admin_activity_logs', JSON.stringify(activityLogs));
+    safeWriteJson('jhf_admin_activity_logs', activityLogs.slice(0, 200));
   }, [activityLogs]);
 
   useEffect(() => {
-    localStorage.setItem('jhf_admin_download_events', JSON.stringify(downloadEvents));
+    safeWriteJson('jhf_admin_download_events', downloadEvents.slice(0, 150));
   }, [downloadEvents]);
 
   useEffect(() => {
-    localStorage.setItem('jhf_admin_security_events', JSON.stringify(securityEvents));
+    safeWriteJson('jhf_admin_security_events', securityEvents.slice(0, 200));
   }, [securityEvents]);
 
   useEffect(() => {
-    localStorage.setItem('jhf_admin_security_verifications', JSON.stringify(securityVerifications));
+    safeWriteJson('jhf_admin_security_verifications', securityVerifications.slice(0, 50));
   }, [securityVerifications]);
 
   useEffect(() => {
-    localStorage.setItem('jhf_admin_customer_reviews', JSON.stringify(customerReviews));
+    safeWriteJson('jhf_admin_customer_reviews', customerReviews);
   }, [customerReviews]);
 
   useEffect(() => {
-    localStorage.setItem('jhf_admin_tool_comments', JSON.stringify(toolComments));
+    safeWriteJson('jhf_admin_tool_comments', toolComments);
   }, [toolComments]);
 
   // ==========================================
@@ -2991,7 +2946,16 @@ export const AdminStoreProvider: React.FC<{ children: React.ReactNode }> = ({ ch
         (snapshot) => {
           if (!snapshot.empty) {
             const list: Order[] = [];
-            snapshot.forEach((d) => list.push({ ...(d.data() as Order), id: d.id }));
+            snapshot.forEach((d) => {
+              const raw = d.data() as Order;
+              list.push({
+                ...raw,
+                id: d.id,
+                items: Array.isArray(raw?.items) ? raw.items : [],
+                timeline: Array.isArray(raw?.timeline) ? raw.timeline : [],
+                totalAmount: Number(raw?.totalAmount || 0),
+              });
+            });
             setOrders(list);
           } else if (!isDummyDataCleared()) {
             const batch = writeBatch(db);
@@ -6708,11 +6672,36 @@ export const AdminStoreProvider: React.FC<{ children: React.ReactNode }> = ({ ch
 
     const orderItems = target.items.map((it) => {
       const catalogMatch = it.productId ? products.find((p) => p.id === it.productId) : undefined;
+      const itemWarranty =
+        (it.warranty || (it.brandDesktopMeta as { warranty?: string } | undefined)?.warranty || catalogMatch?.warranty || '').trim();
+      let cleanedSpecs = (it.specification || '').trim();
+      if (itemWarranty && cleanedSpecs) {
+        cleanedSpecs = cleanedSpecs
+          .replace(new RegExp(`\\|\\s*Warranty:\\s*${itemWarranty.replace(/[.*+?^${}()|[\\]\\\\]/g, '\\\\$&')}`, 'i'), '')
+          .replace(new RegExp(`\\|\\s*${itemWarranty.replace(/[.*+?^${}()|[\\]\\\\]/g, '\\\\$&')}$`, 'i'), '')
+          .trim();
+      }
+      let extractedSerial = ((it as any).serialNo || '').trim();
+      if (!extractedSerial && cleanedSpecs) {
+        const snMatch = cleanedSpecs.match(/(?:^|\|\s*)(?:S\/N|Serial(?:\s*No\.?)?)\s*:\s*([^|]+)$/i);
+        if (snMatch && snMatch[1]) {
+          extractedSerial = snMatch[1].trim();
+          cleanedSpecs = cleanedSpecs
+            .replace(/(?:^|\|\s*)(?:S\/N|Serial(?:\s*No\.?)?)\s*:\s*[^|]+$/i, '')
+            .replace(/^\s*\|\s*|\s*\|\s*$/g, '')
+            .trim();
+        }
+      }
+
       return {
         productId: it.productId || `custom-${it.id}`,
         productName: it.componentCategory ? `${it.productName} [${it.componentCategory}]` : it.productName,
         sku: catalogMatch?.sku || it.model || 'QUO-ITEM',
-        specs: it.specification,
+        brand: it.brand || catalogMatch?.brand || '',
+        model: it.model || catalogMatch?.model || '',
+        specs: cleanedSpecs,
+        serialNo: extractedSerial,
+        warranty: itemWarranty,
         unitPrice: it.unitPrice,
         purchaseCost: catalogMatch?.purchasePrice || Math.round(it.unitPrice * 0.85),
         quantity: it.quantity || 1,
@@ -6726,7 +6715,11 @@ export const AdminStoreProvider: React.FC<{ children: React.ReactNode }> = ({ ch
         productId: `custom-acc-${target.id}`,
         productName: 'Additional Accessories',
         sku: 'ACC-BUNDLE',
+        brand: '',
+        model: '',
         specs: 'Per Quotation Breakdown',
+        serialNo: '',
+        warranty: 'As Applicable',
         unitPrice: target.additionalAccessories,
         purchaseCost: Math.round(target.additionalAccessories * 0.8),
         quantity: 1,
@@ -6738,7 +6731,11 @@ export const AdminStoreProvider: React.FC<{ children: React.ReactNode }> = ({ ch
         productId: `custom-asm-${target.id}`,
         productName: 'PC Assembly & Stress Testing Charge',
         sku: 'ASM-SRV',
+        brand: '',
+        model: '',
         specs: 'Professional Cable Management & Benchmark Testing',
+        serialNo: '',
+        warranty: 'Service Included',
         unitPrice: target.assemblyCharge,
         purchaseCost: 0,
         quantity: 1,
@@ -6750,7 +6747,11 @@ export const AdminStoreProvider: React.FC<{ children: React.ReactNode }> = ({ ch
         productId: `custom-vat-${target.id}`,
         productName: `VAT (${target.vatPercent}%)`,
         sku: 'TAX-VAT',
+        brand: '',
+        model: '',
         specs: 'Applicable Tax',
+        serialNo: '',
+        warranty: '',
         unitPrice: target.vatAmount,
         purchaseCost: target.vatAmount,
         quantity: 1,
@@ -6758,11 +6759,24 @@ export const AdminStoreProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       });
     }
 
+    const isPcQuotation =
+      target.category === 'desktop' ||
+      target.category === 'brand_desktop' ||
+      target.items.some((it) => it.itemType === 'brand_desktop' || it.itemType === 'desktop_component');
+    const warrantyPolicyLabel = isPcQuotation
+      ? 'Full CPU & Spare Parts'
+      : 'Full Laptop & Spare Parts';
+
     const subtotal = orderItems.reduce((sum, i) => sum + i.totalPrice, 0);
     const createdOrder = createOrder({
       customerName: target.customerName,
       customerPhone: target.customerPhone,
       customerEmail: target.customerEmail,
+      companyName: target.companyName,
+      salesBy: target.salesBy || 'Jahid Hasan',
+      sourceQuotationNumber: target.quotationNumber,
+      warrantyPolicyLabel,
+      fullLaptopWarranty: '1 Month Replace',
       deliveryAddress: target.customerAddress || 'Store Pickup / Dhaka',
       district: 'Dhaka',
       items: orderItems as any,

@@ -26,16 +26,16 @@ export const FinanceView: React.FC = () => {
   const [expenseNotes, setExpenseNotes] = useState('');
 
   // Financial Computations
-  const totalRevenue = orders
+  const totalRevenue = (orders || [])
     .filter((o) => o.paymentStatus === 'paid' || o.paymentStatus === 'partially_paid')
-    .reduce((sum, o) => sum + o.totalAmount, 0);
+    .reduce((sum, o) => sum + Number(o.totalAmount || 0), 0);
 
-  const totalCostOfGoods = orders.reduce((sum, o) => {
-    return sum + o.items.reduce((c, item) => c + item.purchaseCost * item.quantity, 0);
+  const totalCostOfGoods = (orders || []).reduce((sum, o) => {
+    return sum + (o.items || []).reduce((c, item) => c + Number(item.purchaseCost || 0) * Number(item.quantity || 1), 0);
   }, 0);
 
   const grossProfit = totalRevenue - totalCostOfGoods;
-  const totalExpenses = expenses.reduce((sum, e) => sum + e.amount, 0);
+  const totalExpenses = (expenses || []).reduce((sum, e) => sum + Number(e.amount || 0), 0);
   const netProfit = grossProfit - totalExpenses;
 
   const handleAddExpense = (e: React.FormEvent) => {

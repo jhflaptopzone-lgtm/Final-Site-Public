@@ -125,10 +125,12 @@ export const Footer: React.FC<FooterProps> = ({ onOpenAdminLogin, onOpenPrivacyM
         <div className="grid grid-cols-1 md:grid-cols-4 gap-8">
           {/* Brand & Bio */}
           <div className="space-y-4 md:col-span-1">
-            <div className="flex items-center gap-2.5">
-              <div className="w-10 h-10 rounded-xl bg-amber-500 flex items-center justify-center text-white font-black">
-                <Laptop className="w-5 h-5" />
-              </div>
+            <div className="flex items-center gap-3">
+              <img
+                src="/jhf-logo-mark.png"
+                alt="JHF Laptop Zone"
+                className="w-11 h-10 object-contain shrink-0 brightness-150 drop-shadow-[0_1px_8px_rgba(45,212,191,0.45)]"
+              />
               <span className="text-lg font-black text-white">JHF Laptop Zone</span>
             </div>
             <p className="text-xs text-slate-400 leading-relaxed">

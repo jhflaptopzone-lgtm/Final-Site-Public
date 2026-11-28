@@ -209,6 +209,11 @@ export interface OrderItem {
   productId: string;
   productName: string;
   sku: string;
+  brand?: string;
+  model?: string;
+  specs?: string;
+  serialNo?: string;
+  warranty?: string;
   unitPrice: number;
   purchaseCost: number; // Snapshot of cost at time of sale
   quantity: number;
@@ -232,6 +237,7 @@ export interface Order {
   customerName: string;
   customerPhone: string;
   customerEmail?: string;
+  companyName?: string;
   deliveryAddress: string;
   district: string;
   
@@ -247,8 +253,16 @@ export interface Order {
   orderStatus: OrderStatus;
   
   courierName?: 'Steadfast Courier' | 'Pathao' | 'RedX' | 'Sundarban Courier' | 'SA Paribahan' | 'In-Store Pickup';
+  courierService?: string;
   trackingNumber?: string;
   
+  salesBy?: string;
+  sourceQuotationNumber?: string;
+  warrantyPolicyLabel?: string;
+  fullLaptopWarranty?: string;
+  serviceWarranty?: string;
+  publicPdfToken?: string;
+
   adminNotes?: string;
   customerNotes?: string;
   timeline: OrderTimelineEvent[];

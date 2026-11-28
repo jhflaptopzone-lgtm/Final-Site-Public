@@ -9,6 +9,7 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const ROOT_DIR = path.resolve(__dirname, '..');
 const VOUCHER_CACHE_DIR = path.resolve(__dirname, '.voucher-cache');
+const LOGO_MARK_PATH = path.resolve(ROOT_DIR, 'public', 'jhf-logo-mark.png');
 
 interface VoucherPartUsage {
   id?: string;
@@ -251,11 +252,18 @@ function streamServiceVoucherPdf(job: VoucherServiceJobSnapshot, res: Response) 
   const headerTop = doc.y;
 
   // Left: Store Brand & Lab Locations
+  const hasLogo = fs.existsSync(LOGO_MARK_PATH);
+  const titleX = hasLogo ? margin + 54 : margin;
+  const titleWidth = hasLogo ? 266 : 320;
+  if (hasLogo) {
+    doc.image(LOGO_MARK_PATH, margin, headerTop, { fit: [48, 36] });
+  }
+
   doc
     .font('Helvetica-Bold')
     .fontSize(20)
     .fillColor('#1d4ed8')
-    .text('JHF ', margin, headerTop, { continued: true })
+    .text('JHF ', titleX, headerTop, { continued: true, width: titleWidth })
     .fillColor('#0f172a')
     .text('LAPTOP ZONE');
 
@@ -263,8 +271,11 @@ function streamServiceVoucherPdf(job: VoucherServiceJobSnapshot, res: Response) 
     .font('Helvetica-Bold')
     .fontSize(8)
     .fillColor('#334155')
-    .text('LAPTOP SALES, CHIP-LEVEL MICRO-SOLDERING & DIAGNOSTICS LAB', margin, doc.y + 2);
+    .text('LAPTOP SALES, CHIP-LEVEL MICRO-SOLDERING & DIAGNOSTICS LAB', titleX, doc.y + 2, {
+      width: titleWidth,
+    });
 
+  const addrStartY = Math.max(doc.y + 4, headerTop + (hasLogo ? 40 : 0));
   doc
     .font('Helvetica')
     .fontSize(8)
@@ -272,7 +283,7 @@ function streamServiceVoucherPdf(job: VoucherServiceJobSnapshot, res: Response) 
     .text(
       'Main Lab: Shop 1001 & 1040, Level 10, Multiplan Centre, New Elephant Road, Dhaka',
       margin,
-      doc.y + 4,
+      addrStartY,
       { width: 320 }
     )
     .text('Branch: Baroipara Bazar, Chandra, Gazipur', margin, doc.y + 2, { width: 320 })

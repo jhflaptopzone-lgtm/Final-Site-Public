@@ -10,6 +10,7 @@ import { doc, getDoc, setDoc, updateDoc } from 'firebase/firestore';
 import { auth, db, getFirebaseConfig, initFirebase } from './firebase';
 import { AdminUser, UserRole, ActivityLog } from './types';
 import { securityEngine, RateLimitStatus } from './security/securityEngine';
+import { safeReadJson, safeWriteJson } from '../utils/safeStorage';
 
 export type SessionTerminationReason = 'inactivity' | 'manual' | null;
 
@@ -97,12 +98,10 @@ export const DEFAULT_MASTER_USERS: MasterAccountConfig[] = [
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [firebaseUser, setFirebaseUser] = useState<FirebaseUser | null>(null);
   const [currentUser, setCurrentUser] = useState<AdminUser | null>(() => {
-    try {
-      const saved = localStorage.getItem(LOCAL_STORAGE_USER_KEY);
-      if (saved) {
-        return JSON.parse(saved);
-      }
-    } catch {}
+    const parsed = safeReadJson<AdminUser | null>(LOCAL_STORAGE_USER_KEY, null);
+    if (parsed && typeof parsed === 'object' && parsed.email) {
+      return parsed;
+    }
     return null;
   });
   const [loading, setLoading] = useState<boolean>(true);
@@ -258,8 +257,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     userIdentifier?: string
   ) => {
     try {
-      const raw = localStorage.getItem(LOCAL_STORAGE_SECURITY_EVENTS_KEY);
-      const list = raw ? JSON.parse(raw) : [];
+      const list = safeReadJson<any[]>(LOCAL_STORAGE_SECURITY_EVENTS_KEY, []);
       const newEvent = {
         id: 'sec-' + Date.now() + '-' + Math.random().toString(36).substring(2, 6),
         timestamp: new Date().toISOString(),
@@ -272,7 +270,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         notes,
       };
       list.unshift(newEvent);
-      localStorage.setItem(LOCAL_STORAGE_SECURITY_EVENTS_KEY, JSON.stringify(list.slice(0, 200)));
+      safeWriteJson(LOCAL_STORAGE_SECURITY_EVENTS_KEY, list.slice(0, 200));
     } catch {
       // ignore
     }
@@ -390,19 +388,13 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         activityCount: 1,
       };
 
-      // Ensure account is in local users database
-      let currentUsersDb: AdminUser[] = [];
-      try {
-        const raw = localStorage.getItem(LOCAL_STORAGE_USERS_KEY);
-        currentUsersDb = raw ? JSON.parse(raw) : [];
-      } catch {
-        currentUsersDb = [];
-      }
+      // Ensure account is in local users database without crashing if storage is constrained
+      const currentUsersDb = safeReadJson<AdminUser[]>(LOCAL_STORAGE_USERS_KEY, []);
 
       const existingIndex = currentUsersDb.findIndex(
         (u) =>
-          u.uid === fullProfile.uid ||
-          u.email.toLowerCase() === fullProfile.email.toLowerCase()
+          u?.uid === fullProfile.uid ||
+          (u?.email || '').toLowerCase() === fullProfile.email.toLowerCase()
       );
 
       if (existingIndex >= 0) {
@@ -414,11 +406,15 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         currentUsersDb.unshift(fullProfile);
       }
 
-      localStorage.setItem(LOCAL_STORAGE_USERS_KEY, JSON.stringify(currentUsersDb));
+      safeWriteJson(LOCAL_STORAGE_USERS_KEY, currentUsersDb);
       setCurrentUser(fullProfile);
-      localStorage.setItem(LOCAL_STORAGE_USER_KEY, JSON.stringify(fullProfile));
-      localStorage.setItem('jhf_admin_auth', 'true');
-      localStorage.setItem('jhf_admin_email', fullProfile.email);
+      safeWriteJson(LOCAL_STORAGE_USER_KEY, fullProfile);
+      try {
+        localStorage.setItem('jhf_admin_auth', 'true');
+        localStorage.setItem('jhf_admin_email', fullProfile.email);
+      } catch {
+        // ignore quota restriction
+      }
       resetInactivityTimer();
       setSessionTerminationReason(null);
       setSessionTerminatedNotice(false);
@@ -476,13 +472,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       }
     } else {
       // Local Secure Session Simulator
-      let usersDb: AdminUser[] = [];
-      try {
-        const savedUsers = localStorage.getItem(LOCAL_STORAGE_USERS_KEY);
-        usersDb = savedUsers ? JSON.parse(savedUsers) : [];
-      } catch {
-        usersDb = [];
-      }
+      const usersDb = safeReadJson<AdminUser[]>(LOCAL_STORAGE_USERS_KEY, []);
 
       // Match against registered administrative users
       let profile = usersDb.find((u) => {
@@ -506,7 +496,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           activityCount: 1,
         };
         usersDb.unshift(profile);
-        localStorage.setItem(LOCAL_STORAGE_USERS_KEY, JSON.stringify(usersDb));
+        safeWriteJson(LOCAL_STORAGE_USERS_KEY, usersDb);
       }
 
       if (profile) {
@@ -541,10 +531,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         setRateLimitStatus(securityEngine.checkRateLimit());
         profile.lastLogin = new Date().toISOString();
         const updatedUsersDb = usersDb.map((u) => (u.uid === profile!.uid ? { ...u, lastLogin: profile!.lastLogin } : u));
-        localStorage.setItem(LOCAL_STORAGE_USERS_KEY, JSON.stringify(updatedUsersDb));
+        safeWriteJson(LOCAL_STORAGE_USERS_KEY, updatedUsersDb);
 
         setCurrentUser(profile);
-        localStorage.setItem(LOCAL_STORAGE_USER_KEY, JSON.stringify(profile));
+        safeWriteJson(LOCAL_STORAGE_USER_KEY, profile);
         resetInactivityTimer();
         setSessionTerminationReason(null);
         setSessionTerminatedNotice(false);
@@ -644,10 +634,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     };
 
     try {
-      const storedLogs = localStorage.getItem(LOCAL_STORAGE_LOGS_KEY);
-      const logs: ActivityLog[] = storedLogs ? JSON.parse(storedLogs) : [];
-      logs.unshift(newLog);
-      localStorage.setItem(LOCAL_STORAGE_LOGS_KEY, JSON.stringify(logs.slice(0, 300)));
+      const storedLogs = safeReadJson<ActivityLog[]>(LOCAL_STORAGE_LOGS_KEY, []);
+      storedLogs.unshift(newLog);
+      safeWriteJson(LOCAL_STORAGE_LOGS_KEY, storedLogs.slice(0, 200));
     } catch (e) {
       console.warn('Could not persist activity log to storage', e);
     }

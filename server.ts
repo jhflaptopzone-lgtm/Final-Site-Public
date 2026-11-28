@@ -12,6 +12,7 @@ import {
 import { registerLaptopImageRoutes } from './server/laptopImageManager.ts';
 import { registerServiceVoucherRoutes } from './server/serviceVoucherPdf.ts';
 import { registerQuotationRoutes } from './server/quotationService.ts';
+import { registerInvoiceRoutes } from './server/invoiceService.ts';
 import { registerErpRoutes, initErpDb } from './server/erp/erpRoutes.ts';
 import { injectShareMetaTags } from './server/shareMeta.ts';
 import { parseShareRoute } from './src/utils/shareLinks.ts';
@@ -589,6 +590,9 @@ async function startServer() {
   // JHF Quotation Management System (PDF + BD Retailer Price Suggestions)
   registerQuotationRoutes(app);
 
+  // JHF Sales Invoice Vector PDF Generator
+  registerInvoiceRoutes(app);
+
   // JHF Integrated ERP System Routes (Inventory, POS Sales, EMI, Suppliers, Cloud Sync)
   registerErpRoutes(app);
 
@@ -598,6 +602,7 @@ async function startServer() {
       req.path.startsWith('/api/') ||
       req.path.startsWith('/service-voucher/') ||
       req.path.startsWith('/quotation-pdf/') ||
+      req.path.startsWith('/invoice-pdf/') ||
       req.path.startsWith('/invoices/') ||
       req.path.startsWith('/src/') ||
       req.path.startsWith('/@') ||

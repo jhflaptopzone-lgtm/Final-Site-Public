@@ -204,9 +204,16 @@ export const ServiceInvoiceModal: React.FC<ServiceInvoiceModalProps> = ({ job, i
           {/* Header */}
           <div className="flex flex-col sm:flex-row justify-between items-start border-b-2 border-slate-900 pb-5 gap-4">
             <div>
-              <div className="flex items-center gap-2">
-                <span className="text-2xl font-black tracking-tight text-blue-700">JHF</span>
-                <span className="text-2xl font-black tracking-tight text-slate-900">LAPTOP ZONE</span>
+              <div className="flex items-center gap-2.5">
+                <img
+                  src="/jhf-logo-mark.png"
+                  alt="JHF Laptop Zone"
+                  className="w-12 h-9 object-contain shrink-0"
+                />
+                <div className="flex items-center gap-1.5">
+                  <span className="text-2xl font-black tracking-tight text-blue-700">JHF</span>
+                  <span className="text-2xl font-black tracking-tight text-slate-900">LAPTOP ZONE</span>
+                </div>
               </div>
               <div className="text-[11px] font-semibold text-slate-700 uppercase tracking-wider mt-0.5">
                 Laptop Sales, Chip-Level Micro-Soldering &amp; Diagnostics Lab

@@ -17,8 +17,10 @@ import {
   syncAllToCloud,
   clearAllCloudData,
   getInvoiceDirectFromCloud,
+  loadAllFromCloud,
 } from "./cloudStore.ts";
 import { searchLaptopModels, getLaptopConfig } from "./laptopCatalog.ts";
+import { searchOrderInvoicesForPublic, type PublicInvoiceSearchResult } from "../invoiceService.ts";
 
 
 // Ensure uploads directory exists
@@ -26,6 +28,41 @@ const uploadDir = path.join(process.cwd(), "uploads", "invoices");
 if (!fs.existsSync(uploadDir)) {
   console.log(`Creating upload directory at: ${uploadDir}`);
   fs.mkdirSync(uploadDir, { recursive: true });
+}
+
+const ERP_LOGO_MARK_PATH = path.join(process.cwd(), "public", "jhf-logo-mark.png");
+const ERP_LOGO_FULL_PATH = path.join(process.cwd(), "public", "jhf-logo.png");
+function drawErpPdfLogo(doc: any, x: number, y: number) {
+  try {
+    if (fs.existsSync(ERP_LOGO_MARK_PATH)) {
+      doc.image(ERP_LOGO_MARK_PATH, x, y, { fit: [52, 38] });
+    }
+  } catch {
+    // Non-fatal fallback
+  }
+}
+
+function drawErpPdfWatermark(doc: any) {
+  try {
+    const pageWidth = doc.page.width;
+    const pageHeight = doc.page.height;
+    doc.save();
+    doc.opacity(0.12);
+    doc.translate(pageWidth / 2, pageHeight / 2);
+    if (fs.existsSync(ERP_LOGO_FULL_PATH)) {
+      doc.image(ERP_LOGO_FULL_PATH, -165, -136, { width: 330 });
+    } else {
+      doc
+        .font("Helvetica-Bold")
+        .fontSize(44)
+        .fillColor("#0f172a")
+        .text("JHF LAPTOP ZONE", -240, -22, { width: 480, align: "center" });
+    }
+    doc.opacity(1);
+    doc.restore();
+  } catch {
+    // Non-fatal fallback
+  }
 }
 
 
@@ -485,7 +522,9 @@ const buildInvoicePDF = (sale: any, item: any, installments: any[] = [], onFinis
   const contentWidth = pageWidth - (margin * 2);
 
   // Restored Original Header
-  doc.font("Helvetica-Bold").fontSize(24).text("JHF Laptop Zone", { align: "center" });
+  const headerTopY = doc.y;
+  drawErpPdfLogo(doc, margin, headerTopY);
+  doc.font("Helvetica-Bold").fontSize(24).text("JHF Laptop Zone", margin, headerTopY, { align: "center" });
   doc.font("Helvetica").fontSize(9);
   doc.text("Best Laptop Buy, Sell & Accessories Importer, Traders & Suppliers", { align: "center" });
   doc.text("Branch Office : Baroipara Bazar, Chandra, Gazipur", { align: "center" });
@@ -540,7 +579,7 @@ const buildInvoicePDF = (sale: any, item: any, installments: any[] = [], onFinis
   let currentY = tableTop + 20;
   
   // Item Row
-  const itemText = `${item.model}\n${item.config}\nSerial No : ${item.serial_number || "Not Applicable"}`;
+  const itemText = `${item.model}\n${item.config}\nS/N: ${item.serial_number || "Not Applicable"}`;
   const itemHeight = doc.heightOfString(itemText, { width: colWidths[1] - 10 }) + 8;
   const rowHeight = Math.max(itemHeight, 35);
 
@@ -581,7 +620,8 @@ const buildInvoicePDF = (sale: any, item: any, installments: any[] = [], onFinis
   doc.moveDown(0.5);
   doc.font("Helvetica-Bold").fontSize(11).text("Warranty Policy", margin);
   doc.font("Helvetica").fontSize(9.5);
-  doc.text("  • Full Laptop & Spare Parts : 1 Month", margin);
+  const isPcSale = /\b(desktop|tower|prodesk|elitedesk|optiplex|thinkcentre|thinkstation|precision|280\s*g\d*|cpu|pc)\b/i.test(`${item?.model || sale?.model || ''} ${item?.config || sale?.config || ''}`);
+  doc.text(`  • ${isPcSale ? 'Full CPU & Spare Parts' : 'Full Laptop & Spare Parts'} : 1 Month Replace`, margin);
   doc.text("  • Service : 5 Years", margin);
 
   // Installments Section (If any)
@@ -627,26 +667,28 @@ const buildInvoicePDF = (sale: any, item: any, installments: any[] = [], onFinis
   doc.moveTo(pageWidth - margin - 150, footerY).lineTo(pageWidth - margin, footerY).stroke();
   doc.text("Authorized Signature", pageWidth - margin - 150, footerY + 5, { width: 150, align: 'center' });
 
-  // Computer-generated document disclaimer: Bottom Center (below Signature), 10px, Dark Gray, Center, Italic
-  doc.font("Helvetica-Oblique").fontSize(10).fillColor("#4b5563").text(
-    "This is a computer-generated document and does not require a physical signature.",
+  // Thank You Message
+  doc.font("Helvetica-Bold").fontSize(12).text("Thank You For Your Purchase", margin, footerY + 24, { width: contentWidth, align: "center" });
+
+  // Software-generated invoice disclaimer directly above Software Developed By line
+  doc.font("Helvetica-Oblique").fontSize(9).fillColor("#4b5563").text(
+    "This is a software-generated invoice. No physical signature is required.",
     margin,
-    footerY + 21,
+    footerY + 42,
     { width: contentWidth, align: "center" }
   );
-  doc.fillColor("#000000");
 
-  // Thank You Message
-  doc.font("Helvetica-Bold").fontSize(12).text("Thank You For Your Purchase", margin, footerY + 36, { width: contentWidth, align: "center" });
-  
   // Footer
   doc.font("Helvetica").fontSize(8).fillColor("#4b5563").text(
     "Software Developed By Jahid Hasan | JHF Laptop Zone",
     margin,
-    footerY + 54,
+    footerY + 55,
     { width: contentWidth, align: "center" }
   );
   doc.fillColor("#000000");
+
+  // Straight horizontal JHF Laptop Zone watermark (0deg rotation, matching Sales Invoice & Quotation)
+  drawErpPdfWatermark(doc);
 
   doc.end();
   return fileName;
@@ -683,7 +725,9 @@ const generateInventoryReportPDF = (items: any[], summary: any, supplierDues: an
   doc.lineWidth(0.5);
 
   // Header
-  doc.font("Helvetica-Bold").fontSize(20).text("JHF Laptop Zone", { align: "center" });
+  const stockHeaderY = doc.y;
+  drawErpPdfLogo(doc, margin, stockHeaderY);
+  doc.font("Helvetica-Bold").fontSize(20).text("JHF Laptop Zone", margin, stockHeaderY, { align: "center" });
   doc.font("Helvetica").fontSize(10).text("Inventory Stock Report", { align: "center" });
   doc.text(`Generated on: ${formatDateTimeBD(new Date())}`, { align: "center" });
   doc.moveDown(1);
@@ -811,7 +855,9 @@ const generateInventoryReportPDF = (items: any[], summary: any, supplierDues: an
     doc.lineWidth(0.5);
 
     // Header for Page 2
-    doc.font("Helvetica-Bold").fontSize(20).text("JHF Laptop Zone", { align: "center" });
+    const supDueHeaderY = doc.y;
+    drawErpPdfLogo(doc, margin, supDueHeaderY);
+    doc.font("Helvetica-Bold").fontSize(20).text("JHF Laptop Zone", margin, supDueHeaderY, { align: "center" });
     doc.font("Helvetica").fontSize(10).text("Supplier Due & Balance Statement", { align: "center" });
     doc.text(`Generated on: ${formatDateTimeBD(new Date())}`, { align: "center" });
     doc.moveDown(1);
@@ -921,9 +967,13 @@ export function registerErpRoutes(app: Express) {
     if (!fs.existsSync(uploadsDir)) {
       fs.mkdirSync(uploadsDir, { recursive: true });
     }
-    const filePath = path.join(uploadsDir, req.params.fileName);
+    const safeFileName = path.basename(String(req.params.fileName || ""));
+    const filePath = path.resolve(uploadsDir, safeFileName);
+    if (!filePath.startsWith(uploadsDir + path.sep)) {
+      return res.status(400).send("Invalid filename");
+    }
 
-    const match = req.params.fileName.match(/^Invoice_(JHF-[^.]+)\.pdf$/);
+    const match = safeFileName.match(/^Invoice_([A-Za-z0-9_-]+)\.pdf$/);
     if (match) {
       const invNum = match[1];
       try {
@@ -1415,7 +1465,9 @@ export function registerErpRoutes(app: Express) {
       const contentWidth = pageWidth - (margin * 2);
 
       // Header
-      doc.font("Helvetica-Bold").fontSize(20).text("JHF Laptop Zone", { align: "center" });
+      const supReportHeaderY = doc.y;
+      drawErpPdfLogo(doc, margin, supReportHeaderY);
+      doc.font("Helvetica-Bold").fontSize(20).text("JHF Laptop Zone", margin, supReportHeaderY, { align: "center" });
       doc.font("Helvetica").fontSize(10).text("Supplier Full Summary Report", { align: "center" });
       doc.text(`Generated on: ${formatDateTimeBD(getDhakaNow())}`, { align: "center" });
       doc.moveDown(1);
@@ -2437,6 +2489,201 @@ export function registerErpRoutes(app: Express) {
     } catch (err: any) {
       console.error("Public invoice route error:", err);
       res.status(500).json({ message: err.message });
+    }
+  });
+
+  // Public Multi-Field Invoice Search (Invoice No, Customer Name, or Phone Number)
+  app.get("/api/public/invoices/search", async (req, res) => {
+    const rawQ = typeof req.query.q === "string" ? req.query.q.trim() : "";
+    if (rawQ.length < 3 || rawQ.length > 80) {
+      return res.status(400).json({
+        success: false,
+        message: "Please enter at least 3 characters (Invoice No, Customer Name, or Phone Number).",
+        results: [],
+      });
+    }
+
+    try {
+      const cleanQ = rawQ.toLowerCase();
+      const digitsQ = cleanQ.replace(/\D/g, "");
+      const escapedLike = cleanQ.replace(/[\\%_]/g, "\\$&");
+      const likePattern = `%${escapedLike}%`;
+      const digitsLikePattern = `%${digitsQ.replace(/[\\%_]/g, "\\$&")}%`;
+
+      const erpResultsByInvNo = new Map<string, PublicInvoiceSearchResult>();
+
+      const mapErpSaleToResult = (
+        sale: any,
+        installments: any[] = []
+      ): PublicInvoiceSearchResult => {
+        const modelText = String(sale.model || "Laptop");
+        const configText = String(sale.config || "");
+        const serialText = String(sale.serial_number || "");
+        const isPc = /\b(desktop|tower|prodesk|elitedesk|optiplex|thinkcentre|thinkstation|precision|280\s*g\d*|cpu|pc)\b/i.test(
+          `${modelText} ${configText}`
+        );
+        const price = Number(sale.sell_price ?? 0);
+        const pdfFileName = sale.invoice_pdf_path || `Invoice_${sale.invoice_number}.pdf`;
+        const shareUrl = sale.invoice_public_token
+          ? `/invoice/view/${encodeURIComponent(sale.invoice_number)}?token=${encodeURIComponent(sale.invoice_public_token)}`
+          : `/invoice/view/${encodeURIComponent(sale.invoice_number)}`;
+
+        const mappedInstallments = (installments || []).map((inst: any) => ({
+          installmentNumber: Number(inst.installment_number || 0),
+          dueDate: String(inst.due_date || ""),
+          amount: Number(inst.amount ?? 0),
+          paidAmount: Number(inst.paid_amount ?? 0),
+          status: String(inst.status || "Pending"),
+        }));
+
+        const allPaid =
+          mappedInstallments.length > 0
+            ? mappedInstallments.every((i) => i.status === "Paid")
+            : sale.payment_type !== "EMI" && sale.payment_type !== "Due";
+
+        return {
+          source: "erp",
+          id: String(sale.id || sale.invoice_number),
+          invoiceNo: String(sale.invoice_number),
+          date: String(sale.sale_date || ""),
+          customerName: String(sale.customer_name || "Customer"),
+          customerPhone: String(sale.customer_phone || ""),
+          customerAddress: sale.customer_address ? String(sale.customer_address) : undefined,
+          salesBy: String(sale.staff_name || "Jahid Hasan"),
+          paymentType: String(sale.payment_type || "Cash"),
+          paymentStatus: allPaid ? "Paid" : String(sale.payment_type || "Due"),
+          subtotal: price,
+          discount: 0,
+          totalAmount: price,
+          items: [
+            {
+              name: modelText,
+              specs: configText,
+              serialNo: serialText || "Not Applicable",
+              warranty: "1 Month Replace Warranty",
+              quantity: 1,
+              unitPrice: price,
+              amount: price,
+            },
+          ],
+          installments: mappedInstallments,
+          warrantyPolicyLabel: isPc ? "Full CPU & Spare Parts" : "Full Laptop & Spare Parts",
+          fullWarranty: "1 Month Replace",
+          serviceWarranty: "5 Years",
+          pdfUrl: `/invoices/${encodeURIComponent(pdfFileName)}`,
+          shareUrl,
+        };
+      };
+
+      // 1. Search Local ERP SQLite / PostgreSQL
+      try {
+        const sqlParams: any[] = [likePattern];
+        let phoneClause = `LOWER(COALESCE(s.customer_phone, '')) LIKE $1 ESCAPE '\\'`;
+        if (digitsQ.length >= 3) {
+          sqlParams.push(digitsLikePattern);
+          phoneClause = `(${phoneClause} OR REPLACE(REPLACE(REPLACE(REPLACE(COALESCE(s.customer_phone, ''), '-', ''), ' ', ''), '+', ''), '.', '') LIKE $2 ESCAPE '\\')`;
+        }
+
+        const localRes = await dbQuery(
+          `
+          SELECT s.id, s.invoice_number, s.inventory_id, s.customer_name, s.customer_phone, s.customer_address,
+                 s.sell_price, s.payment_type, s.sale_date, s.invoice_pdf_path, s.invoice_public_token,
+                 i.model, i.config, i.serial_number, u.name as staff_name
+          FROM sales s
+          LEFT JOIN inventory i ON s.inventory_id = i.id
+          LEFT JOIN users u ON s.staff_id = u.id
+          WHERE LOWER(COALESCE(s.invoice_number, '')) LIKE $1 ESCAPE '\\'
+             OR LOWER(COALESCE(s.customer_name, '')) LIKE $1 ESCAPE '\\'
+             OR ${phoneClause}
+          ORDER BY s.sale_date DESC, s.id DESC
+          LIMIT 20
+        `,
+          sqlParams
+        );
+
+        for (const row of localRes.rows || []) {
+          const instRes = await dbQuery(
+            "SELECT installment_number, due_date, amount, paid_amount, status FROM installments WHERE sale_id = $1 ORDER BY installment_number ASC",
+            [row.id]
+          );
+          const mapped = mapErpSaleToResult(row, instRes.rows || []);
+          erpResultsByInvNo.set(mapped.invoiceNo.toLowerCase(), mapped);
+        }
+      } catch (dbErr) {
+        console.warn("ERP local invoice search warning:", dbErr);
+      }
+
+      // 2. ERP Cloud Firestore Fallback (finds cloud-synced sales not in local SQLite)
+      try {
+        const cloudSales = await loadAllFromCloud("sales");
+        const matchedCloud = (cloudSales || []).filter((s: any) => {
+          const invLower = String(s.invoice_number || "").toLowerCase();
+          const nameLower = String(s.customer_name || "").toLowerCase();
+          const phoneRaw = String(s.customer_phone || "").toLowerCase();
+          const phoneDigits = phoneRaw.replace(/\D/g, "");
+          return (
+            invLower.includes(cleanQ) ||
+            nameLower.includes(cleanQ) ||
+            phoneRaw.includes(cleanQ) ||
+            (digitsQ.length >= 3 && phoneDigits.includes(digitsQ))
+          );
+        });
+
+        if (matchedCloud.length > 0) {
+          const [cloudInv, cloudInst] = await Promise.all([
+            loadAllFromCloud("inventory"),
+            loadAllFromCloud("installments"),
+          ]);
+          const invById = new Map<string, any>();
+          for (const item of cloudInv || []) {
+            invById.set(String(item.id), item);
+          }
+
+          for (const s of matchedCloud.slice(0, 20)) {
+            const key = String(s.invoice_number || "").toLowerCase();
+            if (!key || erpResultsByInvNo.has(key)) continue;
+            const item = invById.get(String(s.inventory_id)) || {};
+            const inst = (cloudInst || [])
+              .filter((x: any) => String(x.sale_id) === String(s.id))
+              .sort((a: any, b: any) => (Number(a.installment_number) || 0) - (Number(b.installment_number) || 0));
+            const mapped = mapErpSaleToResult(
+              {
+                ...s,
+                model: item.model || s.model || "Laptop",
+                config: item.config || s.config || "",
+                serial_number: item.serial_number || s.serial_number || "",
+              },
+              inst
+            );
+            erpResultsByInvNo.set(key, mapped);
+          }
+        }
+      } catch (cloudErr) {
+        console.warn("ERP cloud invoice search warning:", cloudErr);
+      }
+
+      // 3. Storefront / Admin Sales Invoices (Firestore orders + invoice cache)
+      const storeResults = await searchOrderInvoicesForPublic(rawQ).catch(() => []);
+      const combinedByKey = new Map<string, PublicInvoiceSearchResult>();
+
+      for (const r of erpResultsByInvNo.values()) {
+        combinedByKey.set(r.invoiceNo.toLowerCase(), r);
+      }
+      for (const r of storeResults) {
+        const key = r.invoiceNo.toLowerCase();
+        if (!combinedByKey.has(key)) {
+          combinedByKey.set(key, r);
+        }
+      }
+
+      const sorted = Array.from(combinedByKey.values())
+        .sort((a, b) => new Date(b.date || 0).getTime() - new Date(a.date || 0).getTime())
+        .slice(0, 20);
+
+      return res.json({ success: true, results: sorted });
+    } catch (err: any) {
+      console.error("Public multi-field invoice search error:", err);
+      return res.status(500).json({ success: false, message: "Unable to search invoices right now.", results: [] });
     }
   });
 

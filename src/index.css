@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
 
 @layer base {
   :root {
@@ -69,15 +70,78 @@
 
 @media print {
   @page {
+    size: A4;
     margin: 10mm;
   }
   html,
   body {
     background: #ffffff !important;
     color: #0f172a !important;
-    -webkit-print-color-adjust: exact;
-    print-color-adjust: exact;
+    height: auto !important;
+    overflow: visible !important;
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
   }
+  body.jhf-printing-portal > *:not(#jhf-print-portal-root) {
+    display: none !important;
+  }
+  body.jhf-printing-portal #jhf-print-portal-root {
+    display: block !important;
+    position: static !important;
+    width: 100% !important;
+    height: auto !important;
+    overflow: visible !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    background: #ffffff !important;
+  }
+}
+
+#jhf-print-portal-root {
+  display: none;
+}
+
+/* Temporary Public Website Photo Background Preview Surfaces */
+.jhf-public-photo-theme.dark main section > div.bg-white,
+.jhf-public-photo-theme.dark main section > div.dark\:bg-slate-900,
+.jhf-public-photo-theme.dark main #hero-section,
+.jhf-public-photo-theme.dark main [class*="rounded-3xl"][class*="bg-slate-950"],
+.jhf-public-photo-theme.dark main [class*="rounded-2xl"][class*="bg-white"] {
+  background-color: rgba(8, 17, 24, 0.76) !important;
+  backdrop-filter: blur(10px);
+  border-color: rgba(45, 212, 191, 0.2) !important;
+}
+
+.jhf-public-photo-theme:not(.dark) main section > div.bg-white,
+.jhf-public-photo-theme:not(.dark) main [class*="rounded-2xl"][class*="bg-white"] {
+  background-color: rgba(255, 255, 255, 0.88) !important;
+  backdrop-filter: blur(10px);
+}
+
+.jhf-public-photo-theme.dark header {
+  background-color: rgba(6, 15, 22, 0.82) !important;
+}
+
+.jhf-public-photo-theme.dark footer {
+  background-color: rgba(5, 11, 16, 0.88) !important;
+}
+
+/* Admin Panel Photo Background Glass Surfaces (explicitly preserves white invoice/quotation sheets) */
+.jhf-admin-photo-theme main [class*="bg-slate-900"]:not(.bg-white),
+.jhf-admin-photo-theme main [class*="bg-slate-950"]:not(.bg-white) {
+  background-color: rgba(8, 17, 25, 0.76);
+  backdrop-filter: blur(10px);
+}
+
+.jhf-admin-photo-theme .erp-root .bg-dark-card {
+  background-color: rgba(11, 20, 28, 0.78);
+  backdrop-filter: blur(10px);
+  border-color: rgba(45, 212, 191, 0.16);
+}
+
+.jhf-admin-photo-theme .erp-root thead.bg-dark-bg,
+.jhf-admin-photo-theme .erp-root .bg-dark-bg\/60 {
+  background-color: rgba(7, 15, 22, 0.82);
 }
 
 /* Integrated ERP Module Theme & Utilities */
@@ -108,7 +172,7 @@
   width: 6px;
 }
 .erp-root ::-webkit-scrollbar-track {
-  background: #0A0A0A;
+  background: transparent;
 }
 .erp-root ::-webkit-scrollbar-thumb {
   background: #1F1F1F;

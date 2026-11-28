@@ -11,6 +11,8 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const ROOT_DIR = path.resolve(__dirname, '..');
 const QUOTATION_CACHE_DIR = path.resolve(__dirname, '.quotation-cache');
+const LOGO_MARK_PATH = path.resolve(ROOT_DIR, 'public', 'jhf-logo-mark.png');
+const LOGO_FULL_PATH = path.resolve(ROOT_DIR, 'public', 'jhf-logo.png');
 
 export interface BrandDesktopPdfMeta {
   modelId?: string;
@@ -309,26 +311,24 @@ function streamQuotationPdf(quotation: QuotationPdfSnapshot, res: Response, asAt
   const pageHeight = doc.page.height;
   const margin = 36;
   const contentWidth = pageWidth - margin * 2;
-  const watermarkOpacity = Math.min(0.2, Math.max(0.03, Number(quotation.watermarkOpacity ?? 0.06)));
+  const watermarkOpacity = Math.min(0.3, Math.max(0.04, Number(quotation.watermarkOpacity ?? 0.12)));
 
   const drawWatermarkOnCurrentPage = () => {
     doc.save();
-    doc.fillOpacity(watermarkOpacity);
+    doc.opacity(watermarkOpacity);
     doc.translate(pageWidth / 2, pageHeight / 2);
-    doc.rotate(-32);
-    doc
-      .font('Helvetica-Bold')
-      .fontSize(48)
-      .fillColor('#000000')
-      .text('JHF LAPTOP ZONE', -240, -24, { width: 480, align: 'center' });
+    if (fs.existsSync(LOGO_FULL_PATH)) {
+      doc.image(LOGO_FULL_PATH, -165, -136, { width: 330 });
+    } else {
+      doc
+        .font('Helvetica-Bold')
+        .fontSize(48)
+        .fillColor('#000000')
+        .text('JHF LAPTOP ZONE', -240, -24, { width: 480, align: 'center' });
+    }
+    doc.opacity(1);
     doc.restore();
-    doc.fillOpacity(1);
   };
-
-  drawWatermarkOnCurrentPage();
-  doc.on('pageAdded', () => {
-    drawWatermarkOnCurrentPage();
-  });
 
   const ensureSpace = (neededHeight: number) => {
     if (doc.y + neededHeight > pageHeight - margin - 32) {
@@ -339,17 +339,21 @@ function streamQuotationPdf(quotation: QuotationPdfSnapshot, res: Response, asAt
   // --- COMPANY HEADER (Centered JHF Laptop Zone Branding matching Sales Invoice) ---
   const topY = doc.y;
 
-  // Monogram Logo Emblem on top-left
-  doc
-    .save()
-    .roundedRect(margin, topY, 44, 44, 6)
-    .fillAndStroke('#0f172a', '#1d4ed8')
-    .restore();
-  doc
-    .font('Helvetica-Bold')
-    .fontSize(14)
-    .fillColor('#ffffff')
-    .text('JHF', margin, topY + 14, { width: 44, align: 'center' });
+  // Transparent JHF Laptop Zone emblem top-left
+  if (fs.existsSync(LOGO_MARK_PATH)) {
+    doc.image(LOGO_MARK_PATH, margin, topY, { fit: [52, 38], align: 'center', valign: 'center' });
+  } else {
+    doc
+      .save()
+      .roundedRect(margin, topY, 44, 44, 6)
+      .fillAndStroke('#0f172a', '#1d4ed8')
+      .restore();
+    doc
+      .font('Helvetica-Bold')
+      .fontSize(14)
+      .fillColor('#ffffff')
+      .text('JHF', margin, topY + 14, { width: 44, align: 'center' });
+  }
 
   // Center Company Title & Details
   doc
@@ -844,16 +848,27 @@ function streamQuotationPdf(quotation: QuotationPdfSnapshot, res: Response, asAt
       align: 'center',
     });
 
-  // Page Numbers across all buffered pages
+  // Apply watermark & page numbers across all buffered pages
   const range = doc.bufferedPageRange();
   for (let i = range.start; i < range.start + range.count; i++) {
     doc.switchToPage(i);
+    drawWatermarkOnCurrentPage();
+    doc
+      .font('Helvetica-Oblique')
+      .fontSize(7.6)
+      .fillColor('#475569')
+      .text(
+        'This is a software-generated quotation. No physical signature is required.',
+        margin,
+        pageHeight - margin - 21,
+        { width: contentWidth, align: 'center' }
+      );
     doc
       .font('Helvetica')
       .fontSize(7.2)
       .fillColor('#64748b')
       .text(
-        `JHF LAPTOP ZONE | Quotation: ${quotation.quotationNumber || quotation.id} | Page ${i + 1} of ${range.count}`,
+        `Software Developed By Jahid Hasan | JHF LAPTOP ZONE | Quotation: ${quotation.quotationNumber || quotation.id} | Page ${i + 1} of ${range.count}`,
         margin,
         pageHeight - margin - 10,
         { width: contentWidth, align: 'center' }

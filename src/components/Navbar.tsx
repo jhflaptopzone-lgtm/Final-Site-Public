@@ -22,6 +22,7 @@ import {
   Star,
   Wrench,
   Search,
+  FileText,
 } from 'lucide-react';
 
 interface NavbarProps {
@@ -51,6 +52,7 @@ export const Navbar: React.FC<NavbarProps> = ({
     compareList,
     setIsCompareModalOpen,
     setIsTrackingModalOpen,
+    setIsInvoiceModalOpen,
     setIsAiAssistantOpen,
   } = useCustomer();
   const { language, setLanguage, currency, setCurrency, t } = useTranslation();
@@ -62,6 +64,7 @@ export const Navbar: React.FC<NavbarProps> = ({
     en: {
       dhaka: 'Dhaka',
       trackOrder: 'Track Order',
+      findInvoice: 'Find Invoice',
       compare: 'Compare Laptops',
       wishlist: 'Saved Favorites',
       adminLogin: 'Admin Login',
@@ -77,6 +80,7 @@ export const Navbar: React.FC<NavbarProps> = ({
     bn: {
       dhaka: 'ঢাকা',
       trackOrder: 'অর্ডার ট্র্যাক',
+      findInvoice: 'ইনভয়েস খুঁজুন',
       compare: 'ল্যাপটপ তুলনা',
       wishlist: 'পছন্দের তালিকা',
       adminLogin: 'অ্যাডমিন লগইন',
@@ -92,6 +96,7 @@ export const Navbar: React.FC<NavbarProps> = ({
     hi: {
       dhaka: 'ढाका',
       trackOrder: 'ऑर्डर ट्रैक करें',
+      findInvoice: 'इनवॉइस खोजें',
       compare: 'लैपटॉप तुलना',
       wishlist: 'पसंदीदा लैपटॉप',
       adminLogin: 'व्यवस्थापक लॉगिन',
@@ -107,6 +112,7 @@ export const Navbar: React.FC<NavbarProps> = ({
   }[language] || {
     dhaka: 'Dhaka',
     trackOrder: 'Track Order',
+    findInvoice: 'Find Invoice',
     compare: 'Compare Laptops',
     wishlist: 'Saved Favorites',
     adminLogin: 'Admin Login',
@@ -227,9 +233,11 @@ export const Navbar: React.FC<NavbarProps> = ({
             onClick={() => setActiveView('preview')}
             className="flex items-center gap-2.5 text-left group"
           >
-            <div className="w-9 h-9 rounded-xl bg-gradient-to-tr from-blue-600 to-indigo-600 text-white flex items-center justify-center font-black text-base shadow-md shadow-blue-600/30 group-hover:scale-105 transition-transform">
-              J
-            </div>
+            <img
+              src="/jhf-logo-mark.png"
+              alt="JHF Laptop Zone"
+              className="w-10 h-9 object-contain shrink-0 group-hover:scale-105 transition-transform dark:brightness-150 dark:drop-shadow-[0_1px_8px_rgba(45,212,191,0.45)]"
+            />
             <div>
               <span className="font-black text-base sm:text-lg tracking-tight text-slate-900 dark:text-white block leading-tight">
                 {storeInfo.name}
@@ -282,11 +290,21 @@ export const Navbar: React.FC<NavbarProps> = ({
           {/* Track Order Button */}
           <button
             onClick={() => setIsTrackingModalOpen(true)}
-            className="hidden sm:flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-400 border border-blue-200 dark:border-blue-800/70 hover:bg-blue-100 dark:hover:bg-blue-900/60 transition"
+            className="hidden sm:flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-400 border border-blue-200 dark:border-blue-800/70 hover:bg-blue-100 dark:hover:bg-blue-900/60 transition cursor-pointer"
             title={navTexts.trackOrder}
           >
             <Truck className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" />
             <span>{navTexts.trackOrder}</span>
+          </button>
+
+          {/* Find Invoice Button (Search by Invoice No, Customer Name, or Phone Number) */}
+          <button
+            onClick={() => setIsInvoiceModalOpen(true)}
+            className="hidden sm:flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-800/70 hover:bg-emerald-100 dark:hover:bg-emerald-900/60 transition cursor-pointer"
+            title="Search Invoice by Invoice Number, Name, or Phone"
+          >
+            <FileText className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+            <span>{navTexts.findInvoice}</span>
           </button>
 
           {/* Compare Button */}
@@ -428,6 +446,17 @@ export const Navbar: React.FC<NavbarProps> = ({
             >
               <Truck className="w-4 h-4" />
               <span>{navTexts.trackOrder}</span>
+            </button>
+
+            <button
+              onClick={() => {
+                setMobileMenuOpen(false);
+                setIsInvoiceModalOpen(true);
+              }}
+              className="w-full bg-emerald-600 text-white text-center py-2.5 rounded-xl font-bold flex items-center justify-center gap-2 shadow-sm"
+            >
+              <FileText className="w-4 h-4" />
+              <span>{navTexts.findInvoice}</span>
             </button>
 
             <button

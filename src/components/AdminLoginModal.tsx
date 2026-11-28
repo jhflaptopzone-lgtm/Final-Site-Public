@@ -54,9 +54,11 @@ export const AdminLoginModal: React.FC<AdminLoginModalProps> = ({
 
         {/* Header */}
         <div className="text-center mb-6">
-          <div className="w-14 h-14 bg-blue-600/10 text-blue-600 dark:text-blue-400 rounded-2xl flex items-center justify-center mx-auto mb-3 border border-blue-200 dark:border-blue-800">
-            <Lock className="w-7 h-7" />
-          </div>
+          <img
+            src="/jhf-logo-mark.png"
+            alt="JHF Laptop Zone"
+            className="w-16 h-14 object-contain mx-auto mb-3 dark:brightness-150 dark:drop-shadow-[0_2px_10px_rgba(45,212,191,0.45)]"
+          />
           <h2 className="text-2xl font-black text-slate-900 dark:text-white tracking-tight">
             JHF Admin Login
           </h2>

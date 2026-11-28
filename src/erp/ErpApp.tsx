@@ -69,6 +69,71 @@ import axiosRaw from 'axios';
 import { Html5Qrcode } from 'html5-qrcode';
 
 const axios = axiosRaw.create();
+
+let cachedErpLogoDataUrl: string | null = null;
+let cachedErpFullLogoDataUrl: string | null = null;
+if (typeof window !== 'undefined' && typeof fetch !== 'undefined') {
+  fetch('/jhf-logo-mark.png')
+    .then((r) => (r.ok ? r.blob() : null))
+    .then((blob) => {
+      if (!blob) return;
+      const reader = new FileReader();
+      reader.onloadend = () => {
+        if (typeof reader.result === 'string') {
+          cachedErpLogoDataUrl = reader.result;
+        }
+      };
+      reader.readAsDataURL(blob);
+    })
+    .catch(() => {});
+
+  fetch('/jhf-logo.png')
+    .then((r) => (r.ok ? r.blob() : null))
+    .then((blob) => {
+      if (!blob) return;
+      const reader = new FileReader();
+      reader.onloadend = () => {
+        if (typeof reader.result === 'string') {
+          cachedErpFullLogoDataUrl = reader.result;
+        }
+      };
+      reader.readAsDataURL(blob);
+    })
+    .catch(() => {});
+}
+
+function addErpPdfLogo(doc: any, x = 14, y = 7, w = 22, h = 15.4) {
+  try {
+    if (cachedErpLogoDataUrl) {
+      doc.addImage(cachedErpLogoDataUrl, 'PNG', x, y, w, h);
+    }
+  } catch {
+    // Non-fatal fallback
+  }
+}
+
+function addErpPdfWatermark(doc: any) {
+  try {
+    if (!cachedErpFullLogoDataUrl) return;
+    const pageWidth = doc.internal.pageSize.width;
+    const pageHeight = doc.internal.pageSize.height;
+    const w = 112;
+    const h = 92;
+    const x = (pageWidth - w) / 2;
+    const y = (pageHeight - h) / 2;
+    const GState = (doc as any).GState;
+    if (typeof (doc as any).saveGraphicsState === 'function' && GState) {
+      (doc as any).saveGraphicsState();
+      (doc as any).setGState(new GState({ opacity: 0.12 }));
+      doc.addImage(cachedErpFullLogoDataUrl, 'PNG', x, y, w, h);
+      (doc as any).restoreGraphicsState();
+    } else {
+      doc.addImage(cachedErpFullLogoDataUrl, 'PNG', x, y, w, h);
+    }
+  } catch {
+    // Non-fatal fallback
+  }
+}
 import { 
   Chart as ChartJS, 
   CategoryScale, 
@@ -395,9 +460,18 @@ const Sidebar = () => {
 
   return (
     <div className={`bg-dark-card border-r border-dark-border h-full transition-all duration-300 flex flex-col ${isOpen ? 'w-64' : 'w-20'}`}>
-      <div className="p-6 flex items-center justify-between border-b border-dark-border">
-        {isOpen && <h1 className="text-neon-green font-bold text-xl tracking-tighter">JHF LAPTOP ZONE</h1>}
-        <button onClick={() => setIsOpen(!isOpen)} className="text-gray-400 hover:text-neon-green">
+      <div className="p-5 flex items-center justify-between border-b border-dark-border gap-2">
+        {isOpen && (
+          <div className="flex items-center gap-2.5 min-w-0">
+            <img
+              src="/jhf-logo-mark.png"
+              alt="JHF Laptop Zone"
+              className="w-9 h-8 object-contain shrink-0 brightness-150 drop-shadow-[0_1px_6px_rgba(45,212,191,0.45)]"
+            />
+            <h1 className="text-neon-green font-bold text-lg tracking-tighter truncate">JHF LAPTOP ZONE</h1>
+          </div>
+        )}
+        <button onClick={() => setIsOpen(!isOpen)} className="text-gray-400 hover:text-neon-green shrink-0">
           {isOpen ? <X size={20} /> : <Menu size={20} />}
         </button>
       </div>
@@ -1082,7 +1156,8 @@ const Sales = () => {
     const doc = new jsPDF();
     const pageWidth = doc.internal.pageSize.width;
     
-    // Restored Original Header
+    // Restored Original Header with JHF Logo Mark
+    addErpPdfLogo(doc, 12, 8, 22, 15.4);
     doc.setFont("helvetica", "bold");
     doc.setFontSize(24);
     doc.text('JHF Laptop Zone', pageWidth / 2, 12, { align: 'center' });
@@ -1127,7 +1202,7 @@ const Sales = () => {
       body: [[
         '1',
         {
-          content: `${invoice.item.model}\n${invoice.item.config}\nSerial No : ${invoice.item.serial_number || 'Not Applicable'}`,
+          content: `${invoice.item.model}\n${invoice.item.config}\nS/N: ${invoice.item.serial_number || 'Not Applicable'}`,
           styles: { cellPadding: 3.5 }
         },
         '1',
@@ -1183,7 +1258,8 @@ const Sales = () => {
     doc.text('Warranty Policy', 15, finalY + 28);
     doc.setFont("helvetica", "normal");
     doc.setFontSize(9);
-    doc.text('• Full Laptop & Spare Parts : 1 Month', 20, finalY + 34);
+    const isPcSalePdf = /\b(desktop|tower|prodesk|elitedesk|optiplex|thinkcentre|thinkstation|precision|280\s*g\d*|cpu|pc)\b/i.test(`${invoice.item.model || ''} ${invoice.item.config || ''}`);
+    doc.text(`• ${isPcSalePdf ? 'Full CPU & Spare Parts' : 'Full Laptop & Spare Parts'} : 1 Month Replace`, 20, finalY + 34);
     doc.text('• Service : 5 Years', 20, finalY + 39);
     
     // Installments
@@ -1220,17 +1296,16 @@ const Sales = () => {
     doc.line(pageWidth - 75, sigY, pageWidth - 15, sigY);
     doc.text('Authorized Signature', pageWidth - 45, sigY + 5, { align: 'center' });
     
-    // Computer-generated document notice below signature
-    doc.setFont("helvetica", "italic");
-    doc.setFontSize(10);
-    doc.setTextColor(80, 80, 80);
-    doc.text('This is a computer-generated document and does not require a physical signature.', pageWidth / 2, sigY + 12, { align: 'center' });
-    doc.setTextColor(0, 0, 0);
-
     // Thank You Message
     doc.setFont("helvetica", "bold");
     doc.setFontSize(11);
-    doc.text('Thank You For Your Purchase', pageWidth / 2, sigY + 20, { align: 'center' });
+    doc.text('Thank You For Your Purchase', pageWidth / 2, sigY + 13, { align: 'center' });
+
+    // Software-generated invoice notice directly above Software Developed By line
+    doc.setFont("helvetica", "italic");
+    doc.setFontSize(9);
+    doc.setTextColor(80, 80, 80);
+    doc.text('This is a software-generated invoice. No physical signature is required.', pageWidth / 2, doc.internal.pageSize.height - 15, { align: 'center' });
     
     // Footer (Always on first page)
     doc.setFont("helvetica", "normal");
@@ -1246,6 +1321,9 @@ const Sales = () => {
         doc.deletePage(p);
       }
     }
+
+    // Straight horizontal JHF watermark (0deg rotation)
+    addErpPdfWatermark(doc);
 
     doc.save(`Invoice_${invoice.invoice_number}.pdf`);
   };
@@ -1752,6 +1830,7 @@ const DueReport = () => {
     const pageWidth = doc.internal.pageSize.width;
     
     // Header
+    addErpPdfLogo(doc, 14, 7, 22, 15.4);
     doc.setFont("helvetica", "bold");
     doc.setFontSize(20);
     doc.text('JHF Laptop Zone', pageWidth / 2, 15, { align: 'center' });
@@ -2514,9 +2593,13 @@ const Login = () => {
           <motion.div 
             initial={{ y: -20 }}
             animate={{ y: 0 }}
-            className="w-20 h-20 bg-neon-green/10 border border-neon-green/30 rounded-3xl flex items-center justify-center mx-auto mb-6 shadow-[0_0_30px_rgba(0,255,0,0.2)]"
+            className="w-24 h-20 flex items-center justify-center mx-auto mb-6"
           >
-            <Laptop size={40} className="text-neon-green" />
+            <img
+              src="/jhf-logo-mark.png"
+              alt="JHF Laptop Zone"
+              className="w-full h-full object-contain brightness-150 drop-shadow-[0_0_20px_rgba(57,255,20,0.4)]"
+            />
           </motion.div>
           <h1 className="text-4xl font-black text-white tracking-tighter uppercase">
             JHF LAPTOP <span className="text-neon-green">ZONE</span>
@@ -2690,6 +2773,7 @@ const Reports = () => {
       const pageWidth = doc.internal.pageSize.width;
       
       // Header (Same as Invoice)
+      addErpPdfLogo(doc, 14, 7, 22, 15.4);
       doc.setFont("helvetica", "bold");
       doc.setFontSize(22);
       doc.text('JHF Laptop Zone', pageWidth / 2, 15, { align: 'center' });
@@ -3233,6 +3317,7 @@ const SupplierReport = () => {
     const doc = new jsPDF('l', 'mm', 'a4');
     const pageWidth = doc.internal.pageSize.width;
 
+    addErpPdfLogo(doc, 14, 7, 22, 15.4);
     doc.setFontSize(20);
     doc.text('JHF Laptop Zone - Supplier Report', pageWidth / 2, 15, { align: 'center' });
     doc.setFontSize(12);
@@ -3613,9 +3698,28 @@ const PublicInvoiceView = () => {
 
   return (
     <div className="min-h-screen bg-dark-bg text-white p-4 md:p-8">
-      <div className="max-w-4xl mx-auto space-y-8 bg-dark-card border border-dark-border p-8 rounded-2xl shadow-2xl">
+      <div className="relative overflow-hidden max-w-4xl mx-auto bg-dark-card border border-dark-border p-8 rounded-2xl shadow-2xl">
+        {/* Centered JHF Logo Watermark Overlay (straight/horizontal, 0deg rotation) */}
+        <div
+          className="absolute inset-0 flex items-center justify-center pointer-events-none select-none z-20 overflow-hidden"
+          aria-hidden="true"
+          style={{ opacity: 0.14, userSelect: 'none' }}
+        >
+          <img
+            src="/jhf-logo.png"
+            alt=""
+            className="w-[320px] sm:w-[410px] h-auto object-contain brightness-150"
+          />
+        </div>
+
+        <div className="relative z-10 space-y-8">
         {/* Header */}
-        <div className="text-center space-y-1 border-b border-dark-border pb-6">
+        <div className="relative text-center space-y-1 border-b border-dark-border pb-6">
+          <img
+            src="/jhf-logo-mark.png"
+            alt="JHF Laptop Zone Logo"
+            className="sm:absolute sm:left-0 sm:top-0 mx-auto sm:mx-0 mb-2 sm:mb-0 w-16 h-12 object-contain brightness-150 drop-shadow-[0_1px_8px_rgba(45,212,191,0.45)]"
+          />
           <h1 className="text-4xl font-bold text-neon-green">JHF Laptop Zone</h1>
           <p className="text-sm text-gray-400">Best Laptop Buy, Sell & Accessories Importer, Traders & Suppliers</p>
           <p className="text-xs text-gray-500">Branch Office : Baroipara Bazar, Chandra, Gazipur</p>
@@ -3684,7 +3788,7 @@ const PublicInvoiceView = () => {
                 <td className="p-4">
                   <div className="font-bold text-lg">{sale.model}</div>
                   <div className="text-xs text-gray-400 mt-1">{sale.config}</div>
-                  <div className="text-[10px] font-mono text-neon-green mt-1">SN: {sale.serial_number}</div>
+                  <div className="text-[10px] font-mono text-neon-green mt-1">S/N: {sale.serial_number}</div>
                 </td>
                 <td className="p-4 text-center">1</td>
                 <td className="p-4 text-right">TK {(sale?.sell_price ?? 0).toLocaleString()}</td>
@@ -3711,7 +3815,14 @@ const PublicInvoiceView = () => {
             <div className="space-y-4">
               <h4 className="text-xs font-bold uppercase text-neon-green tracking-widest">Warranty Policy</h4>
               <ul className="text-sm text-gray-400 space-y-1 list-disc list-inside">
-                <li>Full Laptop & Spare Parts : 1 Month</li>
+                <li>
+                  {/\b(desktop|tower|prodesk|elitedesk|optiplex|thinkcentre|thinkstation|precision|280\s*g\d*|cpu|pc)\b/i.test(
+                    `${sale?.model || ''} ${sale?.config || ''}`
+                  )
+                    ? 'Full CPU & Spare Parts'
+                    : 'Full Laptop & Spare Parts'}{' '}
+                  : 1 Month Replace
+                </li>
                 <li>Service : 5 Years</li>
               </ul>
             </div>
@@ -3742,16 +3853,13 @@ const PublicInvoiceView = () => {
           </div>
         </div>
 
-        {/* Computer-generated document disclaimer: Bottom Center (below Signature), 10-11px, Dark Gray, Center, Italic */}
-        <div className="text-center pt-3 pb-1">
-          <p className="text-[11px] text-gray-400 italic font-normal tracking-wide">
-            This is a computer-generated document and does not require a physical signature.
-          </p>
-        </div>
-
         <div className="text-center space-y-2 pt-6 border-t border-dark-border">
           <p className="text-xl font-bold text-neon-green italic">Thank You For Your Purchase</p>
+          <p className="text-[11px] text-gray-400 italic font-normal tracking-wide pt-1">
+            This is a software-generated invoice. No physical signature is required.
+          </p>
           <p className="text-[10px] text-gray-600">Software Developed By Jahid Hasan | JHF Laptop Zone</p>
+        </div>
         </div>
       </div>
     </div>
@@ -3878,13 +3986,13 @@ export function ErpApp({
   const initialPath = ERP_TAB_TO_PATH[activeTab] || '/';
 
   return (
-    <div key={refreshKey} className="erp-root w-full bg-dark-bg text-white font-sans antialiased rounded-2xl border border-slate-800/90 overflow-hidden shadow-xl">
+    <div key={refreshKey} className="erp-root w-full bg-dark-bg/70 backdrop-blur-md text-white font-sans antialiased rounded-2xl border border-teal-500/20 overflow-hidden shadow-xl">
       <NotificationProvider>
         <AuthProvider adminUser={adminUser}>
           <MemoryRouter initialEntries={[initialPath]}>
             <ErpRouteBridge activeTab={activeTab} onTabChange={onTabChange} />
             <ProtectedRoute>
-              <div className="w-full min-h-[calc(100vh-9rem)] bg-dark-bg">
+              <div className="w-full min-h-[calc(100vh-9rem)] bg-transparent">
                 <Routes>
                   <Route path="/" element={<Dashboard />} />
                   <Route path="/inventory" element={<Inventory />} />

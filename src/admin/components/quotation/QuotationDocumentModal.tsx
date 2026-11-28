@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import ReactDOM from 'react-dom';
 import {
   Printer,
   Download,
@@ -22,6 +23,7 @@ import {
 import { Quotation } from '../../types';
 import { useAdminStore } from '../../adminStore';
 import { numberToWordsBDT } from '../SalesInvoiceModal';
+import { usePortalPrint } from '../../../utils/printPortal';
 import {
   ensureQuotationPdfRegistered,
   getQuotationPdfRelativePath,
@@ -45,6 +47,7 @@ export const QuotationDocumentModal: React.FC<QuotationDocumentModalProps> = ({
   onConvertToInvoice,
 }) => {
   const { updateQuotation, quotations } = useAdminStore();
+  const { portalRoot, isPrinting, triggerPrint } = usePortalPrint();
 
   // Always prefer live store version so edits/status/conversion reflect immediately
   const liveQuotation = quotations.find((q) => q.id === quotation.id) || quotation;
@@ -52,7 +55,7 @@ export const QuotationDocumentModal: React.FC<QuotationDocumentModalProps> = ({
   const [isEditingTerms, setIsEditingTerms] = useState(false);
   const [termsDraft, setTermsDraft] = useState<string[]>(liveQuotation.termsAndConditions || []);
   const [watermarkOpacity, setWatermarkOpacity] = useState<number>(
-    typeof liveQuotation.watermarkOpacity === 'number' ? liveQuotation.watermarkOpacity : 0.07
+    typeof liveQuotation.watermarkOpacity === 'number' ? liveQuotation.watermarkOpacity : 0.12
   );
   const [pdfPreviewMode, setPdfPreviewMode] = useState(false);
   const [pdfRevision, setPdfRevision] = useState(1);
@@ -83,11 +86,11 @@ export const QuotationDocumentModal: React.FC<QuotationDocumentModalProps> = ({
   useEffect(() => {
     if (autoPrintOnMount) {
       const t = setTimeout(() => {
-        window.print();
+        triggerPrint();
       }, 280);
       return () => clearTimeout(t);
     }
-  }, [autoPrintOnMount]);
+  }, [autoPrintOnMount, triggerPrint]);
 
   const handleSaveInlineEdits = async () => {
     const cleanTerms = termsDraft.map((t) => t.trim()).filter(Boolean);
@@ -200,11 +203,405 @@ PDF Link: ${fullPdfUrl}`;
   const statusMeta = QUOTATION_STATUS_META[liveQuotation.status] || QUOTATION_STATUS_META.draft;
   const activeTerms = isEditingTerms ? termsDraft : liveQuotation.termsAndConditions || [];
 
+  const renderQuotationPaper = (domId?: string) => (
+    <div
+      id={domId}
+      className="relative bg-white text-black p-8 sm:p-12 mx-auto min-h-[960px] font-sans selection:bg-slate-200 overflow-hidden"
+      style={{
+        width: '100%',
+        maxWidth: '840px',
+        color: '#000',
+        fontFamily: 'Arial, Helvetica, sans-serif',
+      }}
+    >
+      {/* CENTERED JHF LOGO WATERMARK */}
+      <div
+        className="absolute inset-0 flex items-center justify-center pointer-events-none select-none z-20 overflow-hidden"
+        aria-hidden="true"
+        style={{ opacity: watermarkOpacity, userSelect: 'none' }}
+      >
+        <img
+          src="/jhf-logo.png"
+          alt=""
+          className="w-[340px] sm:w-[410px] h-auto object-contain"
+        />
+      </div>
+
+      <div className="relative z-10">
+        {/* CENTERED HEADER MATCHING SALES INVOICE DNA */}
+        <div className="relative text-center space-y-0.5 mb-3">
+          <img
+            src="/jhf-logo-mark.png"
+            alt="JHF Laptop Zone Logo"
+            className="sm:absolute sm:left-0 sm:top-0 mb-2 sm:mb-0 w-16 h-12 object-contain mx-auto sm:mx-0"
+          />
+          <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-black" style={{ fontWeight: 800 }}>
+            JHF Laptop Zone
+          </h1>
+          <p className="text-[12px] font-medium text-black">
+            Best Laptop Buy , Sell &amp; Accessories Importer, Traders &amp; Suppliers
+          </p>
+          <p className="text-[11px] text-black">Branch Office : Baroipara Bazar, Chandra, Gazipur</p>
+          <p className="text-[11px] text-black">Main Office : Sonali Trade, Shop No : 1001 &amp; 1040</p>
+          <p className="text-[11px] text-black">
+            ECS Computer City Centre, Multiplan, New Elephant Road, Dhaka
+          </p>
+          <p className="text-[11px] text-black font-medium">Mobile : 01935-693071 , 01731-693071</p>
+          <p className="text-[11px] text-black">Email : jhflaptopzone@gmail.com</p>
+          <p className="text-[11px] text-black">Facebook : www.facebook.com/jhflaptopzone</p>
+          <p className="text-[11px] text-black">Web : www.jhflaptopzone.com</p>
+        </div>
+
+        {/* HORIZONTAL SEPARATOR LINE */}
+        <div className="w-full border-b-2 border-black my-4"></div>
+
+        {/* MAIN DOCUMENT TITLE: QUOTATION */}
+        <div className="text-center my-3">
+          <h2
+            className="text-xl sm:text-2xl font-black tracking-widest uppercase text-black"
+            style={{ fontWeight: 900 }}
+          >
+            QUOTATION
+          </h2>
+          <p className="text-[11px] font-semibold uppercase tracking-wider text-black mt-0.5">
+            {QUOTATION_CATEGORY_META[liveQuotation.category]?.docSubtitle ||
+              'Official Product Quotation'}
+          </p>
+        </div>
+
+        {/* TWO-COLUMN CUSTOMER & QUOTATION METADATA */}
+        <div className="flex flex-col sm:flex-row justify-between items-start gap-4 text-[12px] text-black leading-relaxed my-4 border border-black p-3">
+          <div className="space-y-0.5">
+            <div>
+              <span className="font-bold">Customer : </span>
+              <span>{liveQuotation.customerName}</span>
+            </div>
+            {liveQuotation.companyName && (
+              <div>
+                <span className="font-bold">Company : </span>
+                <span>{liveQuotation.companyName}</span>
+              </div>
+            )}
+            <div>
+              <span className="font-bold">Mobile : </span>
+              <span>{liveQuotation.customerPhone}</span>
+            </div>
+            {liveQuotation.customerEmail && (
+              <div>
+                <span className="font-bold">Email : </span>
+                <span>{liveQuotation.customerEmail}</span>
+              </div>
+            )}
+            <div>
+              <span className="font-bold">Address : </span>
+              <span>{liveQuotation.customerAddress || 'Dhaka, Bangladesh'}</span>
+            </div>
+          </div>
+
+          <div className="space-y-0.5 sm:text-right">
+            <div>
+              <span className="font-bold">Quotation No : </span>
+              <span className="font-mono font-bold">{liveQuotation.quotationNumber}</span>
+            </div>
+            <div>
+              <span className="font-bold">Quotation Date : </span>
+              <span>{liveQuotation.quotationDate}</span>
+            </div>
+            <div>
+              <span className="font-bold">Valid Until : </span>
+              <span className="font-semibold">{liveQuotation.validUntil}</span>
+            </div>
+            <div>
+              <span className="font-bold">Prepared By : </span>
+              <span>{liveQuotation.salesBy || 'Jahid Hasan'}</span>
+            </div>
+            <div>
+              <span className="font-bold">Status : </span>
+              <span className="uppercase font-bold">{statusMeta.label}</span>
+            </div>
+          </div>
+        </div>
+
+        {liveQuotation.referenceNotes && (
+          <div className="text-[11.5px] text-black bg-gray-100 border border-black px-3 py-2 my-3">
+            <span className="font-bold">Reference / Notes: </span>
+            <span>{liveQuotation.referenceNotes}</span>
+          </div>
+        )}
+
+        {/* MAIN ITEMS TABLE */}
+        <div className="my-4">
+          <table className="w-full text-left text-[11.5px] border-collapse" style={{ border: '1px solid #000' }}>
+            <thead>
+              <tr style={{ borderBottom: '1px solid #000', backgroundColor: '#f3f4f6' }}>
+                <th className="py-2 px-2 text-center font-bold" style={{ borderRight: '1px solid #000', width: '38px' }}>
+                  SL
+                </th>
+                <th className="py-2 px-2.5 font-bold" style={{ borderRight: '1px solid #000', width: '28%' }}>
+                  Product Description
+                </th>
+                <th className="py-2 px-2.5 font-bold" style={{ borderRight: '1px solid #000' }}>
+                  Specification
+                </th>
+                <th className="py-2 px-2 text-center font-bold" style={{ borderRight: '1px solid #000', width: '48px' }}>
+                  Qty
+                </th>
+                <th className="py-2 px-2.5 text-right font-bold" style={{ borderRight: '1px solid #000', width: '88px' }}>
+                  Unit Price
+                </th>
+                <th className="py-2 px-2.5 text-right font-bold" style={{ width: '92px' }}>
+                  Total
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              {(liveQuotation.items || []).map((item, idx) => (
+                <tr
+                  key={item.id || idx}
+                  style={{
+                    borderBottom: idx === (liveQuotation.items || []).length - 1 ? 'none' : '1px solid #000',
+                  }}
+                >
+                  <td
+                    className="py-2.5 px-2 text-center align-top font-medium"
+                    style={{ borderRight: '1px solid #000' }}
+                  >
+                    {String(idx + 1).padStart(2, '0')}
+                  </td>
+                  <td className="py-2.5 px-2.5 align-top" style={{ borderRight: '1px solid #000' }}>
+                    {item.itemType === 'brand_desktop' ? (
+                      <div className="text-[10px] font-bold uppercase tracking-wide text-gray-800 mb-0.5">
+                        [Brand Desktop / Tower PC]
+                      </div>
+                    ) : item.componentCategory ? (
+                      <div className="text-[10px] font-bold uppercase tracking-wide text-gray-700 mb-0.5">
+                        [{item.componentCategory}]
+                      </div>
+                    ) : null}
+                    <div className="font-bold text-black">{item.productName}</div>
+                    {(item.brand || item.model) && (
+                      <div className="text-[10.5px] text-gray-800">
+                        {[item.brand, item.model].filter(Boolean).join(' • ')}
+                      </div>
+                    )}
+                    {item.brandDesktopMeta?.formFactor && (
+                      <div className="text-[10px] text-gray-700">
+                        Form Factor: {item.brandDesktopMeta.formFactor}
+                      </div>
+                    )}
+                  </td>
+                  <td className="py-2.5 px-2.5 align-top text-[11px] leading-snug" style={{ borderRight: '1px solid #000' }}>
+                    {item.itemType === 'brand_desktop' && item.brandDesktopMeta ? (
+                      <div className="space-y-0.5">
+                        {(item.brandDesktopMeta.processor || item.brandDesktopMeta.processorGeneration) && (
+                          <div>
+                            <span className="font-semibold">CPU:</span>{' '}
+                            {[item.brandDesktopMeta.processor, item.brandDesktopMeta.processorGeneration]
+                              .filter(Boolean)
+                              .join(' • ')}
+                          </div>
+                        )}
+                        {(item.brandDesktopMeta.ram || item.brandDesktopMeta.ssd || item.brandDesktopMeta.hdd) && (
+                          <div>
+                            {item.brandDesktopMeta.ram && (
+                              <>
+                                <span className="font-semibold">RAM:</span> {item.brandDesktopMeta.ram}
+                              </>
+                            )}
+                            {(item.brandDesktopMeta.ssd || item.brandDesktopMeta.hdd) && (
+                              <>
+                                {item.brandDesktopMeta.ram ? ' | ' : ''}
+                                <span className="font-semibold">Storage:</span>{' '}
+                                {[item.brandDesktopMeta.ssd, item.brandDesktopMeta.hdd].filter(Boolean).join(' + ')}
+                              </>
+                            )}
+                          </div>
+                        )}
+                        {item.brandDesktopMeta.graphics && (
+                          <div>
+                            <span className="font-semibold">Graphics:</span> {item.brandDesktopMeta.graphics}
+                          </div>
+                        )}
+                        {(item.brandDesktopMeta.motherboard || item.brandDesktopMeta.powerSupply) && (
+                          <div className="text-[10.5px] text-gray-800">
+                            {[
+                              item.brandDesktopMeta.motherboard
+                                ? `Board: ${item.brandDesktopMeta.motherboard}`
+                                : '',
+                              item.brandDesktopMeta.powerSupply ? `PSU: ${item.brandDesktopMeta.powerSupply}` : '',
+                            ]
+                              .filter(Boolean)
+                              .join(' | ')}
+                          </div>
+                        )}
+                      </div>
+                    ) : (
+                      <div>{item.specification || 'Standard specification'}</div>
+                    )}
+                    {(item.condition || item.warranty || item.brandDesktopMeta?.operatingSystem) && (
+                      <div className="text-[10.5px] text-gray-800 mt-1">
+                        {[
+                          item.brandDesktopMeta?.operatingSystem
+                            ? `OS: ${item.brandDesktopMeta.operatingSystem}`
+                            : '',
+                          item.condition ? `Condition: ${item.condition}` : '',
+                          item.warranty ? `Warranty: ${item.warranty}` : '',
+                        ]
+                          .filter(Boolean)
+                          .join(' | ')}
+                      </div>
+                    )}
+                  </td>
+                  <td
+                    className="py-2.5 px-2 text-center align-top font-medium"
+                    style={{ borderRight: '1px solid #000' }}
+                  >
+                    {item.quantity}
+                  </td>
+                  <td
+                    className="py-2.5 px-2.5 text-right align-top font-mono"
+                    style={{ borderRight: '1px solid #000' }}
+                  >
+                    {Math.round(item.unitPrice).toLocaleString()}
+                  </td>
+                  <td className="py-2.5 px-2.5 text-right align-top font-mono font-semibold">
+                    {Math.round(item.totalPrice).toLocaleString()}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+
+          {/* RIGHT-ALIGNED PRICE BREAKDOWN */}
+          <div className="flex justify-end mt-3">
+            <div className="w-full sm:w-[290px] text-[12px]" style={{ border: '1px solid #000' }}>
+              <table className="w-full border-collapse">
+                <tbody>
+                  <tr style={{ borderBottom: '1px solid #000' }}>
+                    <td className="py-1 px-3 font-medium" style={{ borderRight: '1px solid #000' }}>
+                      Product Subtotal
+                    </td>
+                    <td className="py-1 px-3 text-right font-mono">
+                      {Math.round(liveQuotation.productSubtotal || 0).toLocaleString()} TK
+                    </td>
+                  </tr>
+                  {(liveQuotation.additionalAccessories || 0) > 0 && (
+                    <tr style={{ borderBottom: '1px solid #000' }}>
+                      <td className="py-1 px-3 font-medium" style={{ borderRight: '1px solid #000' }}>
+                        Additional Accessories
+                      </td>
+                      <td className="py-1 px-3 text-right font-mono">
+                        {Math.round(liveQuotation.additionalAccessories || 0).toLocaleString()} TK
+                      </td>
+                    </tr>
+                  )}
+                  {(liveQuotation.assemblyCharge || 0) > 0 && (
+                    <tr style={{ borderBottom: '1px solid #000' }}>
+                      <td className="py-1 px-3 font-medium" style={{ borderRight: '1px solid #000' }}>
+                        Assembly Charge
+                      </td>
+                      <td className="py-1 px-3 text-right font-mono">
+                        {Math.round(liveQuotation.assemblyCharge || 0).toLocaleString()} TK
+                      </td>
+                    </tr>
+                  )}
+                  {(liveQuotation.deliveryCharge || 0) > 0 && (
+                    <tr style={{ borderBottom: '1px solid #000' }}>
+                      <td className="py-1 px-3 font-medium" style={{ borderRight: '1px solid #000' }}>
+                        Delivery Charge
+                      </td>
+                      <td className="py-1 px-3 text-right font-mono">
+                        {Math.round(liveQuotation.deliveryCharge || 0).toLocaleString()} TK
+                      </td>
+                    </tr>
+                  )}
+                  {(liveQuotation.discountAmount || 0) > 0 && (
+                    <tr style={{ borderBottom: '1px solid #000' }}>
+                      <td className="py-1 px-3 font-medium" style={{ borderRight: '1px solid #000' }}>
+                        Discount{' '}
+                        {liveQuotation.discountType === 'percent' && liveQuotation.discountValue
+                          ? `(${liveQuotation.discountValue}%)`
+                          : ''}
+                      </td>
+                      <td className="py-1 px-3 text-right font-mono">
+                        -{Math.round(liveQuotation.discountAmount || 0).toLocaleString()} TK
+                      </td>
+                    </tr>
+                  )}
+                  {liveQuotation.vatEnabled && (liveQuotation.vatAmount || 0) > 0 && (
+                    <tr style={{ borderBottom: '1px solid #000' }}>
+                      <td className="py-1 px-3 font-medium" style={{ borderRight: '1px solid #000' }}>
+                        VAT ({liveQuotation.vatPercent || 0}%)
+                      </td>
+                      <td className="py-1 px-3 text-right font-mono">
+                        {Math.round(liveQuotation.vatAmount || 0).toLocaleString()} TK
+                      </td>
+                    </tr>
+                  )}
+                  <tr style={{ backgroundColor: '#f3f4f6' }}>
+                    <td className="py-1.5 px-3 font-bold text-[12.5px]" style={{ borderRight: '1px solid #000' }}>
+                      Grand Total
+                    </td>
+                    <td className="py-1.5 px-3 text-right font-mono font-extrabold text-[12.5px]">
+                      {Math.round(liveQuotation.grandTotal).toLocaleString()} TK
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+
+        {/* IN WORDS */}
+        <div className="text-[12px] text-black font-semibold my-3">
+          <span>In Words : </span>
+          <span className="font-medium">{numberToWordsBDT(liveQuotation.grandTotal)}</span>
+        </div>
+
+        {/* TERMS & CONDITIONS */}
+        <div className="text-[11.5px] text-black my-4 space-y-1 leading-relaxed border-t border-black pt-3">
+          <div className="font-bold uppercase tracking-wide">Terms &amp; Conditions</div>
+          <ol className="list-decimal pl-5 space-y-0.5">
+            {activeTerms.map((term, idx) => (
+              <li key={idx}>{term.replace(/^\d+\.\s*/, '')}</li>
+            ))}
+          </ol>
+        </div>
+
+        {/* SIGNATURES SECTION */}
+        <div className="pt-14 pb-5 flex justify-between items-center text-[12px] text-black">
+          <div className="text-center">
+            <div className="w-48 border-t border-black mb-1 mx-auto"></div>
+            <div className="font-medium">Customer Acceptance Signature</div>
+          </div>
+
+          <div className="text-center">
+            <div className="w-48 border-t border-black mb-1 mx-auto"></div>
+            <div className="font-medium">Authorized Signature</div>
+          </div>
+        </div>
+
+        {/* FOOTER GREETING */}
+        <div className="text-center text-[13px] font-bold text-black my-2">
+          Thank you for choosing JHF LAPTOP ZONE.
+        </div>
+
+        <div className="text-center text-[10px] text-black pt-8 pb-1 space-y-0.5">
+          <div className="italic text-gray-700 font-medium">
+            This is a software-generated quotation. No physical signature is required.
+          </div>
+          <div>Software Developed By Jahid Hasan | JHF Laptop Zone</div>
+        </div>
+      </div>
+    </div>
+  );
+
   return (
-    <div className="fixed inset-0 z-50 bg-black/85 backdrop-blur-sm overflow-y-auto flex justify-center items-start p-2 sm:p-5 print:p-0 print:bg-white print:static print:inset-auto">
-      <div className="w-full max-w-5xl bg-slate-900 border border-slate-800 rounded-2xl shadow-2xl overflow-hidden print:border-none print:shadow-none print:bg-white print:rounded-none">
-        {/* TOP ACTION BAR (Hidden during Print) */}
-        <div className="bg-slate-950 px-4 sm:px-5 py-3 border-b border-slate-800 flex flex-wrap items-center justify-between gap-2.5 print:hidden">
+    <>
+      <div className="fixed inset-0 z-50 bg-black/85 backdrop-blur-sm overflow-y-auto flex justify-center items-start p-2 sm:p-5 print:hidden">
+        <div className="w-full max-w-5xl bg-slate-900 border border-slate-800 rounded-2xl shadow-2xl overflow-hidden">
+          {/* TOP ACTION BAR */}
+          <div className="bg-slate-950 px-4 sm:px-5 py-3 border-b border-slate-800 flex flex-wrap items-center justify-between gap-2.5">
           <div className="flex items-center gap-2.5 min-w-0">
             <FileCheck2 className="w-4 h-4 text-blue-400 shrink-0" />
             <span className="text-xs sm:text-sm font-bold text-white font-mono truncate">
@@ -266,7 +663,7 @@ PDF Link: ${fullPdfUrl}`;
 
             <button
               type="button"
-              onClick={() => window.print()}
+              onClick={triggerPrint}
               className="text-xs bg-emerald-600 hover:bg-emerald-500 text-white px-3 py-1.5 rounded-lg font-bold flex items-center gap-1.5 transition shadow"
             >
               <Printer className="w-3.5 h-3.5" />
@@ -425,8 +822,8 @@ PDF Link: ${fullPdfUrl}`;
                   <span>Watermark: {Math.round(watermarkOpacity * 100)}%</span>
                   <input
                     type="range"
-                    min="0.02"
-                    max="0.22"
+                    min="0.04"
+                    max="0.30"
                     step="0.01"
                     value={watermarkOpacity}
                     onChange={(e) => setWatermarkOpacity(parseFloat(e.target.value))}
@@ -530,463 +927,12 @@ PDF Link: ${fullPdfUrl}`;
             />
           </div>
         ) : (
-          <div
-            id="quotation-printable"
-            className="relative bg-white text-black p-8 sm:p-12 mx-auto min-h-[960px] font-sans selection:bg-slate-200 overflow-hidden"
-            style={{
-              width: '100%',
-              maxWidth: '840px',
-              color: '#000',
-              fontFamily: 'Arial, Helvetica, sans-serif',
-            }}
-          >
-            {/* DIAGONAL TRANSPARENT WATERMARK */}
-            <div
-              className="absolute inset-0 flex items-center justify-center pointer-events-none select-none z-0 overflow-hidden"
-              aria-hidden="true"
-              style={{ opacity: watermarkOpacity, userSelect: 'none' }}
-            >
-              <div
-                className="text-center transform -rotate-[32deg] tracking-[0.15em] font-black leading-tight"
-                style={{
-                  fontSize: '5rem',
-                  color: '#000000',
-                  textTransform: 'uppercase',
-                  whiteSpace: 'nowrap',
-                }}
-              >
-                JHF Laptop Zone
-              </div>
-            </div>
-
-            <div className="relative z-10">
-              {/* CENTERED HEADER MATCHING SALES INVOICE DNA */}
-              <div className="text-center space-y-0.5 mb-3">
-                <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-black" style={{ fontWeight: 800 }}>
-                  JHF Laptop Zone
-                </h1>
-                <p className="text-[12px] font-medium text-black">
-                  Best Laptop Buy , Sell &amp; Accessories Importer, Traders &amp; Suppliers
-                </p>
-                <p className="text-[11px] text-black">Branch Office : Baroipara Bazar, Chandra, Gazipur</p>
-                <p className="text-[11px] text-black">Main Office : Sonali Trade, Shop No : 1001 &amp; 1040</p>
-                <p className="text-[11px] text-black">
-                  ECS Computer City Centre, Multiplan, New Elephant Road, Dhaka
-                </p>
-                <p className="text-[11px] text-black font-medium">Mobile : 01935-693071 , 01731-693071</p>
-                <p className="text-[11px] text-black">Email : jhflaptopzone@gmail.com</p>
-                <p className="text-[11px] text-black">Facebook : www.facebook.com/jhflaptopzone</p>
-                <p className="text-[11px] text-black">Web : www.jhflaptopzone.com</p>
-              </div>
-
-              {/* HORIZONTAL SEPARATOR LINE */}
-              <div className="w-full border-b-2 border-black my-4"></div>
-
-              {/* MAIN DOCUMENT TITLE: QUOTATION */}
-              <div className="text-center my-3">
-                <h2
-                  className="text-xl sm:text-2xl font-black tracking-widest uppercase text-black"
-                  style={{ fontWeight: 900 }}
-                >
-                  QUOTATION
-                </h2>
-                <p className="text-[11px] font-semibold uppercase tracking-wider text-black mt-0.5">
-                  {QUOTATION_CATEGORY_META[liveQuotation.category]?.docSubtitle ||
-                    'Official Product Quotation'}
-                </p>
-              </div>
-
-              {/* TWO-COLUMN CUSTOMER & QUOTATION METADATA */}
-              <div className="flex flex-col sm:flex-row justify-between items-start gap-4 text-[12px] text-black leading-relaxed my-4 border border-black p-3">
-                <div className="space-y-0.5">
-                  <div>
-                    <span className="font-bold">Customer : </span>
-                    <span>{liveQuotation.customerName}</span>
-                  </div>
-                  {liveQuotation.companyName && (
-                    <div>
-                      <span className="font-bold">Company : </span>
-                      <span>{liveQuotation.companyName}</span>
-                    </div>
-                  )}
-                  <div>
-                    <span className="font-bold">Mobile : </span>
-                    <span>{liveQuotation.customerPhone}</span>
-                  </div>
-                  {liveQuotation.customerEmail && (
-                    <div>
-                      <span className="font-bold">Email : </span>
-                      <span>{liveQuotation.customerEmail}</span>
-                    </div>
-                  )}
-                  <div>
-                    <span className="font-bold">Address : </span>
-                    <span>{liveQuotation.customerAddress || 'Dhaka, Bangladesh'}</span>
-                  </div>
-                </div>
-
-                <div className="space-y-0.5 sm:text-right">
-                  <div>
-                    <span className="font-bold">Quotation No : </span>
-                    <span className="font-mono font-bold">{liveQuotation.quotationNumber}</span>
-                  </div>
-                  <div>
-                    <span className="font-bold">Quotation Date : </span>
-                    <span>{liveQuotation.quotationDate}</span>
-                  </div>
-                  <div>
-                    <span className="font-bold">Valid Until : </span>
-                    <span className="font-bold">{liveQuotation.validUntil}</span>
-                  </div>
-                  <div>
-                    <span className="font-bold">Prepared By : </span>
-                    <span>{liveQuotation.salesBy || 'Jahid Hasan'}</span>
-                  </div>
-                  <div>
-                    <span className="font-bold">Status : </span>
-                    <span className="uppercase font-bold">{liveQuotation.status}</span>
-                  </div>
-                </div>
-              </div>
-
-              {liveQuotation.referenceNotes && (
-                <div className="text-[11px] text-black mb-3 px-2 py-1 border border-black/40 bg-neutral-50">
-                  <span className="font-bold">Reference / Notes : </span>
-                  <span>{liveQuotation.referenceNotes}</span>
-                </div>
-              )}
-
-              {/* ITEMS TABLE: SL | Product Description | Specification | Qty | Unit Price | Total */}
-              <div className="my-4">
-                <table className="w-full text-left text-[11.5px] border-collapse" style={{ border: '1px solid #000' }}>
-                  <thead>
-                    <tr style={{ borderBottom: '1px solid #000', backgroundColor: '#f3f4f6' }}>
-                      <th
-                        className="py-2 px-2 text-center font-bold"
-                        style={{ borderRight: '1px solid #000', width: '38px' }}
-                      >
-                        SL
-                      </th>
-                      <th className="py-2 px-2.5 font-bold" style={{ borderRight: '1px solid #000', width: '30%' }}>
-                        Product Description
-                      </th>
-                      <th className="py-2 px-2.5 font-bold" style={{ borderRight: '1px solid #000' }}>
-                        Specification
-                      </th>
-                      <th
-                        className="py-2 px-2 text-center font-bold"
-                        style={{ borderRight: '1px solid #000', width: '48px' }}
-                      >
-                        Qty
-                      </th>
-                      <th
-                        className="py-2 px-2.5 text-right font-bold"
-                        style={{ borderRight: '1px solid #000', width: '92px' }}
-                      >
-                        Unit Price
-                      </th>
-                      <th className="py-2 px-2.5 text-right font-bold" style={{ width: '96px' }}>
-                        Total
-                      </th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {liveQuotation.items.map((item, idx) => (
-                      <tr
-                        key={item.id || idx}
-                        style={{
-                          borderBottom: idx === liveQuotation.items.length - 1 ? 'none' : '1px solid #000',
-                        }}
-                      >
-                        <td
-                          className="py-2.5 px-2 text-center align-top font-medium"
-                          style={{ borderRight: '1px solid #000' }}
-                        >
-                          {idx + 1}
-                        </td>
-                        <td className="py-2.5 px-2.5 align-top" style={{ borderRight: '1px solid #000' }}>
-                          {item.itemType === 'brand_desktop' ? (
-                            <div className="text-[10px] font-bold uppercase tracking-wide text-black">
-                              [Brand Desktop / Tower PC]
-                            </div>
-                          ) : (
-                            item.componentCategory && (
-                              <div className="text-[10px] font-bold uppercase tracking-wide text-black">
-                                [{item.componentCategory}]
-                              </div>
-                            )
-                          )}
-                          <div className="font-bold text-black">{item.productName}</div>
-                          {(item.brand || item.model) && (
-                            <div className="text-[10.5px] text-black">
-                              {[item.brand, item.model].filter(Boolean).join(' • ')}
-                            </div>
-                          )}
-                          {item.brandDesktopMeta?.formFactor && (
-                            <div className="text-[10px] font-semibold text-black mt-0.5">
-                              Form Factor: {item.brandDesktopMeta.formFactor}
-                            </div>
-                          )}
-                        </td>
-                        <td className="py-2.5 px-2.5 align-top text-[11px]" style={{ borderRight: '1px solid #000' }}>
-                          {item.itemType === 'brand_desktop' && item.brandDesktopMeta ? (
-                            <div className="leading-snug space-y-0.5">
-                              {item.brandDesktopMeta.processor && (
-                                <div>
-                                  <span className="font-bold">Processor: </span>
-                                  <span>
-                                    {item.brandDesktopMeta.processor}
-                                    {item.brandDesktopMeta.processorGeneration
-                                      ? ` (${item.brandDesktopMeta.processorGeneration})`
-                                      : ''}
-                                  </span>
-                                </div>
-                              )}
-                              {(item.brandDesktopMeta.ram ||
-                                item.brandDesktopMeta.ssd ||
-                                item.brandDesktopMeta.hdd) && (
-                                <div>
-                                  {item.brandDesktopMeta.ram && (
-                                    <>
-                                      <span className="font-bold">RAM: </span>
-                                      <span>{item.brandDesktopMeta.ram}</span>
-                                    </>
-                                  )}
-                                  {(item.brandDesktopMeta.ssd || item.brandDesktopMeta.hdd) && (
-                                    <>
-                                      {item.brandDesktopMeta.ram ? ' | ' : ''}
-                                      <span className="font-bold">Storage: </span>
-                                      <span>
-                                        {[item.brandDesktopMeta.ssd, item.brandDesktopMeta.hdd]
-                                          .filter(Boolean)
-                                          .join(' + ')}
-                                      </span>
-                                    </>
-                                  )}
-                                </div>
-                              )}
-                              {item.brandDesktopMeta.graphics && (
-                                <div>
-                                  <span className="font-bold">Graphics: </span>
-                                  <span>{item.brandDesktopMeta.graphics}</span>
-                                </div>
-                              )}
-                              {(item.brandDesktopMeta.motherboard ||
-                                item.brandDesktopMeta.casing ||
-                                item.brandDesktopMeta.powerSupply) && (
-                                <div>
-                                  {[
-                                    item.brandDesktopMeta.motherboard
-                                      ? `Motherboard: ${item.brandDesktopMeta.motherboard}`
-                                      : '',
-                                    item.brandDesktopMeta.casing
-                                      ? `Casing: ${item.brandDesktopMeta.casing}`
-                                      : '',
-                                    item.brandDesktopMeta.powerSupply
-                                      ? `PSU: ${item.brandDesktopMeta.powerSupply}`
-                                      : '',
-                                  ]
-                                    .filter(Boolean)
-                                    .join(' | ')}
-                                </div>
-                              )}
-                              {(item.brandDesktopMeta.operatingSystem ||
-                                item.condition ||
-                                item.warranty) && (
-                                <div className="text-[10px] mt-1 font-medium">
-                                  {[
-                                    item.brandDesktopMeta.operatingSystem
-                                      ? `OS: ${item.brandDesktopMeta.operatingSystem}`
-                                      : '',
-                                    item.condition ? `Condition: ${item.condition}` : '',
-                                    item.warranty ? `Warranty: ${item.warranty}` : '',
-                                  ]
-                                    .filter(Boolean)
-                                    .join(' | ')}
-                                </div>
-                              )}
-                            </div>
-                          ) : (
-                            <>
-                              <div className="leading-snug">
-                                {item.specification || 'Standard Configuration'}
-                              </div>
-                              {(item.condition || item.warranty) && (
-                                <div className="text-[10px] mt-1 font-medium">
-                                  {[
-                                    item.condition ? `Condition: ${item.condition}` : '',
-                                    item.warranty ? `Warranty: ${item.warranty}` : '',
-                                  ]
-                                    .filter(Boolean)
-                                    .join(' | ')}
-                                </div>
-                              )}
-                            </>
-                          )}
-                        </td>
-                        <td
-                          className="py-2.5 px-2 text-center align-top font-medium"
-                          style={{ borderRight: '1px solid #000' }}
-                        >
-                          {item.quantity}
-                        </td>
-                        <td
-                          className="py-2.5 px-2.5 text-right align-top font-mono"
-                          style={{ borderRight: '1px solid #000' }}
-                        >
-                          {Math.round(item.unitPrice).toLocaleString()}
-                        </td>
-                        <td className="py-2.5 px-2.5 text-right align-top font-mono font-semibold">
-                          {Math.round(item.totalPrice).toLocaleString()}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-
-                {/* PRICE SUMMARY BREAKDOWN BOX */}
-                <div className="flex justify-end mt-3">
-                  <table className="text-[11.5px] border-collapse" style={{ border: '1px solid #000', minWidth: '280px' }}>
-                    <tbody>
-                      <tr style={{ borderBottom: '1px solid #000' }}>
-                        <td className="py-1 px-3 font-medium" style={{ borderRight: '1px solid #000' }}>
-                          Product Subtotal
-                        </td>
-                        <td className="py-1 px-3 text-right font-mono">
-                          {Math.round(liveQuotation.productSubtotal).toLocaleString()} TK
-                        </td>
-                      </tr>
-                      {(liveQuotation.additionalAccessories || 0) > 0 && (
-                        <tr style={{ borderBottom: '1px solid #000' }}>
-                          <td className="py-1 px-3 font-medium" style={{ borderRight: '1px solid #000' }}>
-                            Additional Accessories
-                          </td>
-                          <td className="py-1 px-3 text-right font-mono">
-                            {Math.round(liveQuotation.additionalAccessories).toLocaleString()} TK
-                          </td>
-                        </tr>
-                      )}
-                      {(liveQuotation.assemblyCharge || 0) > 0 && (
-                        <tr style={{ borderBottom: '1px solid #000' }}>
-                          <td className="py-1 px-3 font-medium" style={{ borderRight: '1px solid #000' }}>
-                            Assembly Charge
-                          </td>
-                          <td className="py-1 px-3 text-right font-mono">
-                            {Math.round(liveQuotation.assemblyCharge).toLocaleString()} TK
-                          </td>
-                        </tr>
-                      )}
-                      {(liveQuotation.deliveryCharge || 0) > 0 && (
-                        <tr style={{ borderBottom: '1px solid #000' }}>
-                          <td className="py-1 px-3 font-medium" style={{ borderRight: '1px solid #000' }}>
-                            Delivery Charge
-                          </td>
-                          <td className="py-1 px-3 text-right font-mono">
-                            {Math.round(liveQuotation.deliveryCharge).toLocaleString()} TK
-                          </td>
-                        </tr>
-                      )}
-                      {(liveQuotation.discountAmount || 0) > 0 && (
-                        <tr style={{ borderBottom: '1px solid #000' }}>
-                          <td className="py-1 px-3 font-medium" style={{ borderRight: '1px solid #000' }}>
-                            Discount{' '}
-                            {liveQuotation.discountType === 'percent' ? `(${liveQuotation.discountValue}%)` : ''}
-                          </td>
-                          <td className="py-1 px-3 text-right font-mono">
-                            -{Math.round(liveQuotation.discountAmount).toLocaleString()} TK
-                          </td>
-                        </tr>
-                      )}
-                      {liveQuotation.vatEnabled && (liveQuotation.vatAmount || 0) > 0 && (
-                        <tr style={{ borderBottom: '1px solid #000' }}>
-                          <td className="py-1 px-3 font-medium" style={{ borderRight: '1px solid #000' }}>
-                            VAT ({liveQuotation.vatPercent}%)
-                          </td>
-                          <td className="py-1 px-3 text-right font-mono">
-                            {Math.round(liveQuotation.vatAmount).toLocaleString()} TK
-                          </td>
-                        </tr>
-                      )}
-                      <tr style={{ backgroundColor: '#f3f4f6' }}>
-                        <td className="py-1.5 px-3 font-bold text-[12.5px]" style={{ borderRight: '1px solid #000' }}>
-                          Grand Total
-                        </td>
-                        <td className="py-1.5 px-3 text-right font-mono font-extrabold text-[12.5px]">
-                          {Math.round(liveQuotation.grandTotal).toLocaleString()} TK
-                        </td>
-                      </tr>
-                    </tbody>
-                  </table>
-                </div>
-              </div>
-
-              {/* IN WORDS */}
-              <div className="text-[12px] text-black font-semibold my-3">
-                <span>In Words : </span>
-                <span className="font-medium">{numberToWordsBDT(liveQuotation.grandTotal)}</span>
-              </div>
-
-              {/* TERMS & CONDITIONS */}
-              <div className="text-[11.5px] text-black my-4 space-y-1 leading-relaxed border-t border-black pt-3">
-                <div className="font-bold uppercase tracking-wide">Terms &amp; Conditions</div>
-                <ol className="list-decimal pl-5 space-y-0.5">
-                  {activeTerms.map((term, idx) => (
-                    <li key={idx}>{term.replace(/^\d+\.\s*/, '')}</li>
-                  ))}
-                </ol>
-              </div>
-
-              {/* SIGNATURES SECTION */}
-              <div className="pt-14 pb-5 flex justify-between items-center text-[12px] text-black">
-                <div className="text-center">
-                  <div className="w-48 border-t border-black mb-1 mx-auto"></div>
-                  <div className="font-medium">Customer Acceptance Signature</div>
-                </div>
-
-                <div className="text-center">
-                  <div className="w-48 border-t border-black mb-1 mx-auto"></div>
-                  <div className="font-medium">Authorized Signature</div>
-                </div>
-              </div>
-
-              {/* FOOTER GREETING */}
-              <div className="text-center text-[13px] font-bold text-black my-2">
-                Thank you for choosing JHF LAPTOP ZONE.
-              </div>
-
-              <div className="text-center text-[10px] text-black pt-8 pb-1">
-                Software Developed By Jahid Hasan | JHF Laptop Zone
-              </div>
-            </div>
-          </div>
+          renderQuotationPaper('quotation-printable')
         )}
       </div>
-
-      {/* Print Scope CSS matching SalesInvoiceModal */}
-      <style>{`
-        @media print {
-          body * {
-            visibility: hidden;
-          }
-          #quotation-printable, #quotation-printable * {
-            visibility: visible;
-          }
-          #quotation-printable {
-            position: absolute;
-            left: 0;
-            top: 0;
-            width: 100% !important;
-            max-width: 100% !important;
-            margin: 0 !important;
-            padding: 16mm !important;
-            box-shadow: none !important;
-            border: none !important;
-            background: #ffffff !important;
-            -webkit-print-color-adjust: exact !important;
-            print-color-adjust: exact !important;
-          }
-        }
-      `}</style>
     </div>
+
+    {isPrinting && portalRoot && ReactDOM.createPortal(renderQuotationPaper(), portalRoot)}
+    </>
   );
 };

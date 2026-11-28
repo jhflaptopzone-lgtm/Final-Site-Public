@@ -198,9 +198,11 @@ export const VisitingCardModal: React.FC = () => {
                   </p>
                 </div>
 
-                <div className="w-12 h-12 rounded-2xl bg-amber-500/20 border border-amber-500/30 flex items-center justify-center font-black text-amber-400 text-lg">
-                  JHF
-                </div>
+                <img
+                  src="/jhf-logo-mark.png"
+                  alt="JHF Laptop Zone"
+                  className="w-14 h-12 object-contain shrink-0 brightness-150 drop-shadow-[0_2px_10px_rgba(45,212,191,0.45)]"
+                />
               </div>
 
               <div className="pt-2 border-t border-slate-700/60 flex flex-col sm:flex-row sm:items-end justify-between gap-4">

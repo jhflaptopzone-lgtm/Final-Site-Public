@@ -162,8 +162,8 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onNavigate }) => {
         id: `ord-evt-${ord.id}`,
         timestamp: ord.createdAt || new Date().toISOString(),
         type: 'ORDER EVENT',
-        userOrIp: `${ord.customerPhone} (${ord.district || 'Dhaka'})`,
-        details: `Order #${ord.orderNumber} placed for ৳${ord.totalAmount.toLocaleString()} (${ord.orderStatus.toUpperCase()})`,
+        userOrIp: `${ord.customerPhone || 'N/A'} (${ord.district || 'Dhaka'})`,
+        details: `Order #${ord.orderNumber || ord.id} placed for ৳${Number(ord.totalAmount || 0).toLocaleString()} (${(ord.orderStatus || 'pending').toUpperCase()})`,
         status: 'VERIFIED',
         risk: 'LOW',
       });

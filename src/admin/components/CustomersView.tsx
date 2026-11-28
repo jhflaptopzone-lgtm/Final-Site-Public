@@ -553,7 +553,7 @@ export const CustomersView: React.FC = () => {
                       <div>
                         <div className="font-mono font-bold text-white">{q.quotationNumber}</div>
                         <div className="text-[11px] text-slate-400">
-                          {q.quotationDate} • {q.items.length} item(s) • Valid until {q.validUntil}
+                          {q.quotationDate} • {(q.items || []).length} item(s) • Valid until {q.validUntil}
                         </div>
                       </div>
                       <div className="flex items-center gap-2.5">

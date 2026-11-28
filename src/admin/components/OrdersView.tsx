@@ -65,8 +65,8 @@ export const OrdersView: React.FC = () => {
   };
 
   const getWhatsAppMessage = (order: Order) => {
-    const itemNames = order.items.map((i) => `${i.productName} (Qty: ${i.quantity})`).join(', ');
-    const msg = `Assalamu Alaikum ${order.customerName},\n\nGreetings from *JHF Laptop Zone*!\nBest Laptop Buy , Sell & Accessories Importer, Traders & Suppliers\n\nYour Order *#${order.orderNumber}* has been confirmed.\n\n*Product:* ${itemNames}\n*Total Bill:* ৳${order.totalAmount.toLocaleString()}\n*Delivery Address:* ${order.deliveryAddress}, ${order.district}\n*Status:* ${order.orderStatus.toUpperCase()}\n\n*Mobile:* 01935-693071 , 01731-693071\n*Main Office:* Sonali Trade, Shop No : 1001 & 1040, ECS Computer City Centre, Multiplan, New Elephant Road, Dhaka\n*Branch Office:* Baroipara Bazar, Chandra, Gazipur\n*Email:* jhflaptopzone@gmail.com\n*Facebook:* www.facebook.com/jhflaptopzone\n*Web:* www.jhflaptopzone.com`;
+    const itemNames = (order.items || []).map((i) => `${i.productName} (Qty: ${i.quantity || 1})`).join(', ');
+    const msg = `Assalamu Alaikum ${order.customerName || 'Customer'},\n\nGreetings from *JHF Laptop Zone*!\nBest Laptop Buy , Sell & Accessories Importer, Traders & Suppliers\n\nYour Order *#${order.orderNumber}* has been confirmed.\n\n*Product:* ${itemNames || 'Hardware Order'}\n*Total Bill:* ৳${Number(order.totalAmount || 0).toLocaleString()}\n*Delivery Address:* ${order.deliveryAddress || ''}, ${order.district || 'Dhaka'}\n*Status:* ${(order.orderStatus || 'pending').toUpperCase()}\n\n*Mobile:* 01935-693071 , 01731-693071\n*Main Office:* Sonali Trade, Shop No : 1001 & 1040, ECS Computer City Centre, Multiplan, New Elephant Road, Dhaka\n*Branch Office:* Baroipara Bazar, Chandra, Gazipur\n*Email:* jhflaptopzone@gmail.com\n*Facebook:* www.facebook.com/jhflaptopzone\n*Web:* www.jhflaptopzone.com`;
     return encodeURIComponent(msg);
   };
 
@@ -196,18 +196,18 @@ export const OrdersView: React.FC = () => {
 
                     {/* Items */}
                     <td className="py-3 px-3">
-                      {ord.items.map((item, idx) => (
+                      {(ord.items || []).map((item, idx) => (
                         <div key={idx} className="text-slate-200">
                           <span className="font-medium text-white">{item.productName}</span>
-                          <span className="text-[10px] text-slate-400 ml-1">x{item.quantity}</span>
+                          <span className="text-[10px] text-slate-400 ml-1">x{item.quantity || 1}</span>
                         </div>
                       ))}
                     </td>
 
                     {/* Amount */}
                     <td className="py-3 px-3">
-                      <div className="font-mono font-bold text-emerald-400">৳{ord.totalAmount.toLocaleString()}</div>
-                      <div className="text-[10px] text-slate-500 capitalize">{ord.paymentMethod.replace('_', ' ')}</div>
+                      <div className="font-mono font-bold text-emerald-400">৳{Number(ord.totalAmount || 0).toLocaleString()}</div>
+                      <div className="text-[10px] text-slate-500 capitalize">{(ord.paymentMethod || 'cash').replace('_', ' ')}</div>
                     </td>
 
                     {/* Payment Status Dropdown */}

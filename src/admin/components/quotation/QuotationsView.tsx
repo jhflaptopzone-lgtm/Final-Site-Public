@@ -425,9 +425,9 @@ export const QuotationsView: React.FC = () => {
                       </td>
 
                       <td className="py-3 px-3 align-top">
-                        <div className="font-bold text-slate-200">{q.items.length} item(s)</div>
+                        <div className="font-bold text-slate-200">{(q.items || []).length} item(s)</div>
                         <div className="text-[10px] text-slate-400 max-w-[200px] truncate">
-                          {q.items.map((it) => it.productName).join(', ')}
+                          {(q.items || []).map((it) => it.productName).join(', ')}
                         </div>
                       </td>
 

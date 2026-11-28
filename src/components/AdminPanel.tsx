@@ -250,6 +250,11 @@ export const AdminPanel: React.FC<{ onSwitchToPreview: () => void }> = ({ onSwit
             <span>JHF Master Control Center</span>
           </div>
           <h1 className="text-2xl sm:text-3xl font-black tracking-tight flex items-center gap-3">
+            <img
+              src="/jhf-logo-mark.png"
+              alt="JHF Laptop Zone"
+              className="w-11 h-10 object-contain shrink-0 brightness-150 drop-shadow-[0_1px_8px_rgba(45,212,191,0.45)]"
+            />
             <span>Admin Customizer &amp; Editor</span>
           </h1>
           <p className="text-xs sm:text-sm text-slate-400 mt-1">

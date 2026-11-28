@@ -483,8 +483,13 @@ export const PaymentAndVisitingCardZone: React.FC = () => {
               <QrCode className="w-3.5 h-3.5" />
               <span>{texts.visitingBadge}</span>
             </div>
-            <h2 className="text-2xl font-black text-slate-900 dark:text-white tracking-tight mb-1 flex items-center gap-2">
-              📇 JHF Laptop Zone
+            <h2 className="text-2xl font-black text-slate-900 dark:text-white tracking-tight mb-1 flex items-center gap-2.5">
+              <img
+                src="/jhf-logo-mark.png"
+                alt="JHF Laptop Zone"
+                className="w-9 h-8 object-contain shrink-0 dark:brightness-150 dark:drop-shadow-[0_1px_6px_rgba(45,212,191,0.4)]"
+              />
+              <span>JHF Laptop Zone</span>
             </h2>
             <p className="text-xs font-semibold text-blue-600 dark:text-blue-400 mb-4 leading-relaxed">
               {texts.shopTagline}

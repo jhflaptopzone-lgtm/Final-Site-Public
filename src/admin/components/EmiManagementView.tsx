@@ -953,20 +953,20 @@ export const EmiManagementView: React.FC = () => {
             </div>
 
             <div className="p-5 max-h-[420px] overflow-y-auto space-y-3 text-xs">
-              {selectedPlanForTimeline.paymentHistory.map((item, idx) => (
+              {(selectedPlanForTimeline.paymentHistory || []).map((item, idx) => (
                 <div
-                  key={item.id}
+                  key={item.id || idx}
                   className="bg-slate-950/70 border border-slate-800 rounded-xl p-3.5 flex items-start justify-between gap-3 relative"
                 >
                   <div className="flex items-start gap-2.5">
                     <div className="w-7 h-7 rounded-full bg-blue-500/10 text-blue-400 border border-blue-500/20 flex items-center justify-center font-bold text-[11px] shrink-0 mt-0.5">
-                      #{item.installmentNumber}
+                      #{item.installmentNumber || idx + 1}
                     </div>
                     <div>
                       <div className="font-bold text-white flex items-center gap-2">
-                        <span>৳{item.amountPaid.toLocaleString()}</span>
+                        <span>৳{Number(item.amountPaid || 0).toLocaleString()}</span>
                         <span className="text-[10px] px-1.5 py-0.5 rounded bg-slate-800 text-slate-300">
-                          {item.paymentMethod}
+                          {item.paymentMethod || 'Cash'}
                         </span>
                       </div>
                       <div className="text-[10px] text-slate-400 mt-0.5">
@@ -981,7 +981,7 @@ export const EmiManagementView: React.FC = () => {
                   <div className="text-right shrink-0 flex flex-col items-end gap-1.5">
                     <div className="text-[11px] text-slate-400">{item.paymentDate}</div>
                     <div className="text-[10px] text-amber-400 font-semibold">
-                      Rem: ৳{item.remainingAfterPayment.toLocaleString()}
+                      Rem: ৳{Number(item.remainingAfterPayment || 0).toLocaleString()}
                     </div>
                     <button
                       onClick={() => {
@@ -1004,11 +1004,11 @@ export const EmiManagementView: React.FC = () => {
             <div className="bg-slate-950 p-4 border-t border-slate-800 flex items-center justify-between text-xs">
               <div>
                 <span className="text-slate-400">Total Paid: </span>
-                <span className="font-bold text-emerald-400">৳{selectedPlanForTimeline.paidAmount.toLocaleString()}</span>
+                <span className="font-bold text-emerald-400">৳{Number(selectedPlanForTimeline.paidAmount || 0).toLocaleString()}</span>
               </div>
               <div>
                 <span className="text-slate-400">Remaining Due: </span>
-                <span className="font-bold text-amber-400">৳{selectedPlanForTimeline.remainingDue.toLocaleString()}</span>
+                <span className="font-bold text-amber-400">৳{Number(selectedPlanForTimeline.remainingDue || 0).toLocaleString()}</span>
               </div>
               <button
                 onClick={() => setSelectedPlanForTimeline(null)}

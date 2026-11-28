@@ -19,6 +19,7 @@ import { WarrantyZone } from './components/WarrantyZone';
 import { PaymentAndVisitingCardZone } from './components/PaymentAndVisitingCardZone';
 import { XmlTemplateViewer } from './components/XmlTemplateViewer';
 import { TrackOrderModal } from './components/TrackOrderModal';
+import { PublicInvoiceLookupModal } from './components/PublicInvoiceLookupModal';
 import { AiAssistantModal } from './components/AiAssistantModal';
 import { PrivacyCenterModal } from './components/PrivacyCenterModal';
 import { ToastNotificationStack } from './components/ToastNotificationStack';
@@ -34,13 +35,34 @@ import {
   SHARE_NAVIGATE_EVENT,
 } from './utils/shareLinks';
 import { MessageSquare, PhoneCall, Copy, Check, ArrowUp, Sparkles, FolderGit2, Settings } from 'lucide-react';
+import { AdminErrorBoundary } from './admin/components/AdminErrorBoundary';
+import { safeWriteSession } from './utils/safeStorage';
 
 const DEFAULT_PAGE_TITLE = 'JHF LAPTOP ZONE • ThinkPad, EliteBook, Latitude, Software & Service Zone';
+const SESSION_ACTIVE_VIEW_KEY = 'jhf_active_view';
+
+function resolveInitialActiveView(): 'preview' | 'xml' | 'admin' {
+  if (typeof window === 'undefined') return 'preview';
+  const path = window.location.pathname || '/';
+  if (parseShareRoute(path, window.location.search)) {
+    return 'preview';
+  }
+  if (path === '/admin' || path.startsWith('/admin/')) {
+    return 'admin';
+  }
+  try {
+    const saved = window.sessionStorage.getItem(SESSION_ACTIVE_VIEW_KEY);
+    if (saved === 'admin') return 'admin';
+  } catch {
+    // ignore
+  }
+  return 'preview';
+}
 
 function AppContent() {
   const { storeInfo, isAuthenticated, generateDynamicXml } = useStore();
-  const [darkMode, setDarkMode] = useState(false);
-  const [activeView, setActiveView] = useState<'preview' | 'xml' | 'admin'>('preview');
+  const [darkMode, setDarkMode] = useState(true);
+  const [activeView, setActiveView] = useState<'preview' | 'xml' | 'admin'>(resolveInitialActiveView);
   const [deepLinkTarget, setDeepLinkTarget] = useState<DeepLinkTarget | null>(() => {
     if (typeof window === 'undefined') return null;
     return parseShareRoute(window.location.pathname, window.location.search);
@@ -62,10 +84,33 @@ function AppContent() {
   const [trackSrNumber, setTrackSrNumber] = useState('');
 
   useEffect(() => {
+    safeWriteSession(SESSION_ACTIVE_VIEW_KEY, activeView);
+    if (typeof window === 'undefined') return;
+    if (activeView === 'admin') {
+      if (!window.location.pathname.startsWith('/admin')) {
+        let savedMod = 'dashboard';
+        try {
+          savedMod = window.sessionStorage.getItem('jhf_admin_current_module') || 'dashboard';
+        } catch {
+          savedMod = 'dashboard';
+        }
+        window.history.pushState({ view: 'admin' }, '', `/admin/${encodeURIComponent(savedMod)}`);
+      }
+    } else if (activeView === 'preview' && window.location.pathname.startsWith('/admin')) {
+      window.history.pushState({ view: 'preview' }, '', '/');
+    }
+  }, [activeView]);
+
+  useEffect(() => {
     const syncRoute = () => {
-      const target = parseShareRoute(window.location.pathname, window.location.search);
+      const path = window.location.pathname || '/';
+      const target = parseShareRoute(path, window.location.search);
       setDeepLinkTarget(target);
       if (target) {
+        setActiveView('preview');
+      } else if (path === '/admin' || path.startsWith('/admin/')) {
+        setActiveView('admin');
+      } else {
         setActiveView('preview');
       }
     };
@@ -137,13 +182,38 @@ function AppContent() {
   };
 
   return (
-    <div className={`min-h-screen font-sans ${darkMode ? 'dark bg-slate-950 text-slate-100' : 'bg-slate-50 text-slate-900'}`}>
+    <div
+      className={`min-h-screen font-sans relative bg-slate-950 ${
+        activeView === 'admin'
+          ? 'jhf-admin-photo-theme dark text-slate-100'
+          : `jhf-public-photo-theme ${darkMode ? 'dark text-slate-100' : 'text-slate-900'}`
+      }`}
+    >
+      <div
+        aria-hidden="true"
+        className="fixed inset-0 z-0 pointer-events-none select-none overflow-hidden bg-slate-950"
+      >
+        <img
+          src="/assets/aistudio/image_8c897282_ed0b3480.jpeg"
+          alt=""
+          className="w-full h-full object-cover object-center opacity-80"
+        />
+        <div
+          className={
+            activeView === 'admin'
+              ? 'absolute inset-0 bg-gradient-to-b from-slate-950/55 via-slate-950/45 to-slate-950/75'
+              : 'absolute inset-0 bg-gradient-to-b from-slate-950/45 via-slate-950/35 to-slate-950/65'
+          }
+        />
+      </div>
 
       {activeView === 'admin' ? (
         /* Full-Control Enterprise Administration System */
-        <EnterpriseAdminPanel onSwitchToWebsite={() => setActiveView('preview')} />
+        <div className="relative z-10">
+          <EnterpriseAdminPanel onSwitchToWebsite={() => setActiveView('preview')} />
+        </div>
       ) : (
-        <>
+        <div className="relative z-10">
           {/* Public Store Navigation */}
           <Navbar
             darkMode={darkMode}
@@ -381,6 +451,7 @@ function AppContent() {
           {/* Global Interactive Customer Modals & Feedback Stack */}
           <ToastNotificationStack />
           <TrackOrderModal />
+          <PublicInvoiceLookupModal />
           <AiAssistantModal
             onOpenOrderModal={(lp) => {
               setAiOrderingLaptop({
@@ -454,7 +525,7 @@ function AppContent() {
               setIsServiceRequestModalOpen(true);
             }}
           />
-        </>
+        </div>
       )}
 
     </div>
@@ -467,16 +538,18 @@ export default function App() {
   }
 
   return (
-    <StoreProvider>
-      <AdminAuthProvider>
-        <AdminStoreProvider>
-          <LanguageProvider>
-            <CustomerProvider>
-              <AppContent />
-            </CustomerProvider>
-          </LanguageProvider>
-        </AdminStoreProvider>
-      </AdminAuthProvider>
-    </StoreProvider>
+    <AdminErrorBoundary scope="app">
+      <StoreProvider>
+        <AdminAuthProvider>
+          <AdminStoreProvider>
+            <LanguageProvider>
+              <CustomerProvider>
+                <AppContent />
+              </CustomerProvider>
+            </LanguageProvider>
+          </AdminStoreProvider>
+        </AdminAuthProvider>
+      </StoreProvider>
+    </AdminErrorBoundary>
   );
 }

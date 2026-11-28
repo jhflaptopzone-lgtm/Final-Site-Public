@@ -332,10 +332,10 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
   ];
 
   return (
-    <div className="min-h-screen bg-slate-950 text-slate-100 flex flex-col md:flex-row font-sans">
+    <div className="min-h-screen bg-transparent text-slate-100 flex flex-col md:flex-row font-sans">
       
       {/* Mobile Top Bar */}
-      <header className="md:hidden bg-slate-900 border-b border-slate-800 p-4 flex items-center justify-between sticky top-0 z-30">
+      <header className="md:hidden bg-slate-950/78 backdrop-blur-xl border-b border-teal-500/20 p-4 flex items-center justify-between sticky top-0 z-30">
         <div className="flex items-center gap-3">
           <button
             onClick={() => setSidebarOpen(!sidebarOpen)}
@@ -344,8 +344,13 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
           >
             {sidebarOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
           </button>
-          <div className="font-extrabold text-sm text-white flex items-center gap-1.5">
-            <span className="text-blue-500">JHF</span> ADMIN
+          <div className="font-extrabold text-sm text-white flex items-center gap-2">
+            <img
+              src="/jhf-logo-mark.png"
+              alt="JHF"
+              className="w-7 h-7 object-contain shrink-0 brightness-150 drop-shadow-[0_1px_6px_rgba(45,212,191,0.45)]"
+            />
+            <span><span className="text-blue-400">JHF</span> ADMIN</span>
           </div>
         </div>
 
@@ -395,17 +400,19 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
 
       {/* Sidebar Navigation */}
       <aside
-        className={`fixed md:sticky top-0 h-screen z-40 bg-slate-900/95 md:bg-slate-900 border-r border-slate-800 w-64 flex flex-col transition-transform duration-300 backdrop-blur-md ${
+        className={`fixed md:sticky top-0 h-screen z-40 bg-slate-950/82 md:bg-slate-950/74 border-r border-teal-500/20 w-64 flex flex-col transition-transform duration-300 backdrop-blur-xl ${
           sidebarOpen ? 'translate-x-0' : '-translate-x-full md:translate-x-0'
         }`}
       >
         {/* Brand Header */}
         <div className="p-4 border-b border-slate-800 flex items-center justify-between">
           <div>
-            <div className="flex items-center gap-2">
-              <div className="w-8 h-8 rounded-lg bg-gradient-to-tr from-blue-600 to-cyan-500 flex items-center justify-center text-white font-black text-sm">
-                JHF
-              </div>
+            <div className="flex items-center gap-2.5">
+              <img
+                src="/jhf-logo-mark.png"
+                alt="JHF Laptop Zone"
+                className="w-10 h-9 object-contain shrink-0 brightness-150 drop-shadow-[0_1px_8px_rgba(45,212,191,0.45)]"
+              />
               <div>
                 <h1 className="text-sm font-extrabold text-white leading-tight">JHF LAPTOP ZONE</h1>
                 <p className="text-[10px] font-semibold text-blue-400 tracking-wider">ADMIN CONTROL</p>
@@ -495,7 +502,7 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
         </div>
 
         {/* User Card & Logout */}
-        <div className="p-3 border-t border-slate-800 bg-slate-900/60">
+        <div className="p-3 border-t border-slate-800/80 bg-slate-950/55">
           <div className="flex items-center justify-between bg-slate-950/60 p-2.5 rounded-xl border border-slate-800/80 mb-2">
             <div className="flex items-center gap-2 overflow-hidden">
               <div className="w-8 h-8 rounded-full bg-blue-600 text-white font-bold flex items-center justify-center text-xs shrink-0">
@@ -566,7 +573,7 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
       <div className="flex-1 flex flex-col min-w-0 h-screen overflow-y-auto">
         
         {/* Desktop Top Navigation */}
-        <header className="hidden md:flex bg-slate-900/80 backdrop-blur-md border-b border-slate-800 px-6 py-3.5 items-center justify-between sticky top-0 z-20">
+        <header className="hidden md:flex bg-slate-950/72 backdrop-blur-xl border-b border-teal-500/20 px-6 py-3.5 items-center justify-between sticky top-0 z-20">
           <div className="flex items-center gap-4 flex-1 max-w-xl">
             <button
               onClick={() => setCommandPaletteOpen(true)}
@@ -652,7 +659,7 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
               </button>
 
               {notificationsOpen && (
-                <div className="absolute right-0 mt-2 w-80 bg-slate-900 border border-slate-800 rounded-2xl shadow-2xl p-4 z-50 text-xs">
+                <div className="absolute right-0 mt-2 w-80 bg-slate-950/92 backdrop-blur-xl border border-teal-500/25 rounded-2xl shadow-2xl p-4 z-50 text-xs">
                   <div className="flex items-center justify-between pb-2 mb-2 border-b border-slate-800">
                     <span className="font-bold text-white">Notifications ({unreadNotifs.length})</span>
                     <button

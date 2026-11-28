@@ -40,6 +40,12 @@ interface CustomerContextType {
   trackingQuery: string;
   setTrackingQuery: (query: string) => void;
 
+  // Public Invoice Lookup
+  isInvoiceModalOpen: boolean;
+  setIsInvoiceModalOpen: (open: boolean) => void;
+  invoiceQuery: string;
+  setInvoiceQuery: (query: string) => void;
+
   // AI Assistant
   isAiAssistantOpen: boolean;
   setIsAiAssistantOpen: (open: boolean) => void;
@@ -127,6 +133,8 @@ export const CustomerProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   const [isCompareModalOpen, setIsCompareModalOpen] = useState(false);
   const [isTrackingModalOpen, setIsTrackingModalOpen] = useState(false);
   const [trackingQuery, setTrackingQuery] = useState('');
+  const [isInvoiceModalOpen, setIsInvoiceModalOpen] = useState(false);
+  const [invoiceQuery, setInvoiceQuery] = useState('');
   const [isAiAssistantOpen, setIsAiAssistantOpen] = useState(false);
 
   // Non-intrusive Toasts
@@ -256,6 +264,10 @@ export const CustomerProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         setIsTrackingModalOpen,
         trackingQuery,
         setTrackingQuery,
+        isInvoiceModalOpen,
+        setIsInvoiceModalOpen,
+        invoiceQuery,
+        setInvoiceQuery,
         isAiAssistantOpen,
         setIsAiAssistantOpen,
         reviews,

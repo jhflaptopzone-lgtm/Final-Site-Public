@@ -141,11 +141,11 @@ export const AdminLoginPage: React.FC<AdminLoginPageProps> = ({
   const isLocked = countdown > 0;
 
   return (
-    <div className="min-h-screen bg-[#070a0e] text-slate-100 flex flex-col justify-between items-center p-4 sm:p-6 relative overflow-hidden font-sans selection:bg-emerald-500 selection:text-black">
+    <div className="min-h-screen bg-slate-950/20 text-slate-100 flex flex-col justify-between items-center p-4 sm:p-6 relative overflow-hidden font-sans selection:bg-emerald-500 selection:text-black">
       
       {/* Subtle Scanline Overlay */}
       <div
-        className="pointer-events-none absolute inset-0 z-10 opacity-30 mix-blend-overlay"
+        className="pointer-events-none absolute inset-0 z-10 opacity-20 mix-blend-overlay"
         style={{
           backgroundImage:
             'linear-gradient(rgba(18, 16, 16, 0) 50%, rgba(0, 0, 0, 0.4) 50%), linear-gradient(90deg, rgba(255, 0, 0, 0.02), rgba(0, 255, 0, 0.01), rgba(0, 0, 255, 0.02))',
@@ -155,7 +155,7 @@ export const AdminLoginPage: React.FC<AdminLoginPageProps> = ({
 
       {/* Cyber Grid Background */}
       <div
-        className="pointer-events-none absolute inset-0 z-0 opacity-20"
+        className="pointer-events-none absolute inset-0 z-0 opacity-15"
         style={{
           backgroundImage: `
             radial-gradient(circle at 50% 50%, rgba(16, 185, 129, 0.12) 0%, transparent 60%),
@@ -275,8 +275,8 @@ export const AdminLoginPage: React.FC<AdminLoginPageProps> = ({
 
         {/* Primary Command Center Card */}
         <div
-          className={`bg-[#0d121a]/95 border border-slate-800/90 rounded-2xl p-7 sm:p-9 shadow-2xl relative backdrop-blur-xl transition-all duration-300 ${
-            shakeCard ? 'animate-[shake_0.5s_ease-in-out] border-rose-500/50' : 'hover:border-emerald-500/30'
+          className={`bg-[#09131c]/78 border border-teal-500/25 rounded-2xl p-7 sm:p-9 shadow-2xl relative backdrop-blur-xl transition-all duration-300 ${
+            shakeCard ? 'animate-[shake_0.5s_ease-in-out] border-rose-500/50' : 'hover:border-emerald-500/40'
           }`}
           style={{
             boxShadow: '0 20px 50px rgba(0,0,0,0.7), inset 0 1px 0 rgba(255,255,255,0.05)',
@@ -287,8 +287,12 @@ export const AdminLoginPage: React.FC<AdminLoginPageProps> = ({
 
           {/* Header */}
           <div className="text-center mb-7">
-            <div className="inline-flex items-center justify-center w-14 h-14 rounded-2xl bg-emerald-950/60 border border-emerald-500/30 text-emerald-400 mb-3 shadow-[0_0_20px_rgba(16,185,129,0.15)] relative">
-              <ShieldCheck className="w-7 h-7" />
+            <div className="inline-flex items-center justify-center w-16 h-14 mb-3 relative">
+              <img
+                src="/jhf-logo-mark.png"
+                alt="JHF Laptop Zone"
+                className="w-full h-full object-contain brightness-150 drop-shadow-[0_0_16px_rgba(45,212,191,0.55)]"
+              />
               <div className="absolute -bottom-1 -right-1 w-3.5 h-3.5 rounded-full bg-emerald-500 border-2 border-[#0d121a] flex items-center justify-center">
                 <span className="w-1.5 h-1.5 rounded-full bg-black animate-ping" />
               </div>
@@ -455,7 +459,7 @@ export const AdminLoginPage: React.FC<AdminLoginPageProps> = ({
         </div>
 
         {/* Minimal Terminal Activity / Telemetry Box */}
-        <div className="mt-4 bg-[#080c12]/90 border border-slate-800/80 rounded-xl p-3 font-mono text-[10px] text-slate-400 space-y-1 backdrop-blur shadow-lg">
+        <div className="mt-4 bg-[#071018]/78 border border-teal-500/20 rounded-xl p-3 font-mono text-[10px] text-slate-400 space-y-1 backdrop-blur-md shadow-lg">
           <div className="flex items-center justify-between text-slate-500 pb-1.5 border-b border-slate-800/60 mb-1">
             <span className="flex items-center gap-1.5 text-emerald-500">
               <Terminal className="w-3 h-3" />

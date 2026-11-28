@@ -9,6 +9,7 @@ import {
   writeBatch
 } from 'firebase/firestore';
 import { db, handleFirestoreError, OperationType, sanitizeForFirestore } from '../admin/firebase';
+import { safeWriteJson } from '../utils/safeStorage';
 import {
   LaptopItem,
   DownloadItem,
@@ -214,29 +215,29 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
   const [isFirestoreLive, setIsFirestoreLive] = useState<boolean>(true);
 
-  // Save to LocalStorage on updates for offline fallback
+  // Save to LocalStorage on updates for offline fallback (quota-safe)
   useEffect(() => {
-    localStorage.setItem(STORAGE_KEYS.LAPTOPS, JSON.stringify(laptops));
+    safeWriteJson(STORAGE_KEYS.LAPTOPS, laptops);
   }, [laptops]);
 
   useEffect(() => {
-    localStorage.setItem(STORAGE_KEYS.SOFTWARE, JSON.stringify(softwareList));
+    safeWriteJson(STORAGE_KEYS.SOFTWARE, softwareList);
   }, [softwareList]);
 
   useEffect(() => {
-    localStorage.setItem(STORAGE_KEYS.TESTING, JSON.stringify(testingTools));
+    safeWriteJson(STORAGE_KEYS.TESTING, testingTools);
   }, [testingTools]);
 
   useEffect(() => {
-    localStorage.setItem(STORAGE_KEYS.OS, JSON.stringify(osList));
+    safeWriteJson(STORAGE_KEYS.OS, osList);
   }, [osList]);
 
   useEffect(() => {
-    localStorage.setItem(STORAGE_KEYS.WARRANTY, JSON.stringify(warrantyTiers));
+    safeWriteJson(STORAGE_KEYS.WARRANTY, warrantyTiers);
   }, [warrantyTiers]);
 
   useEffect(() => {
-    localStorage.setItem(STORAGE_KEYS.STORE_INFO, JSON.stringify(storeInfo));
+    safeWriteJson(STORAGE_KEYS.STORE_INFO, storeInfo);
   }, [storeInfo]);
 
   // Real-time Firestore Listener: Software Collection

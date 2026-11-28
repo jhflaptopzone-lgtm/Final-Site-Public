@@ -31,6 +31,44 @@ import { LatitudeInventoryView } from './components/LatitudeInventoryView';
 import { ProductImageManagerView } from './components/ProductImageManagerView';
 import { QuotationsView } from './components/quotation/QuotationsView';
 import { ErpApp, ErpTabId } from '../erp/ErpApp';
+import { AdminErrorBoundary } from './components/AdminErrorBoundary';
+import { safeWriteSession } from '../utils/safeStorage';
+
+const SESSION_ADMIN_MODULE_KEY = 'jhf_admin_current_module';
+
+const VALID_ADMIN_MODULES = new Set<string>([
+  'dashboard', 'recondition', 'products', 'quotations', 'image_manager', 'latitude_inventory',
+  'add_product', 'trash_products', 'orders', 'customers', 'sales', 'reviews', 'comments',
+  'emi', 'due_report', 'suppliers', 'inventory', 'stock_in', 'stock_out', 'reports', 'backup',
+  'hosting_panel', 'testing_zone', 'os_zone', 'software_zone', 'media_cards', 'zones_downloads',
+  'security_downloads', 'finance', 'finance_revenue', 'finance_expenses', 'analytics',
+  'security_center', 'security_ip', 'security_risk', 'data_center', 'users', 'settings', 'logs',
+  'service_dashboard', 'service_new', 'service_active', 'service_estimates', 'service_engineers',
+  'service_parts', 'service_warranty', 'service_invoices', 'service_reports', 'service_requests',
+  'erp_dashboard', 'erp_inventory', 'erp_sales', 'erp_sales_history', 'erp_emi', 'erp_due_report',
+  'erp_suppliers', 'erp_supplier_ledger', 'erp_supplier_payment', 'erp_supplier_report',
+  'erp_reports', 'erp_staff', 'erp_settings',
+]);
+
+function resolveInitialAdminModule(): AdminModule {
+  if (typeof window === 'undefined') return 'dashboard';
+  const match = window.location.pathname.match(/^\/admin\/([^/]+)/);
+  if (match && match[1]) {
+    const candidate = decodeURIComponent(match[1]);
+    if (VALID_ADMIN_MODULES.has(candidate)) {
+      return candidate as AdminModule;
+    }
+  }
+  try {
+    const saved = window.sessionStorage.getItem(SESSION_ADMIN_MODULE_KEY);
+    if (saved && VALID_ADMIN_MODULES.has(saved)) {
+      return saved as AdminModule;
+    }
+  } catch {
+    // ignore
+  }
+  return 'dashboard';
+}
 
 interface AdminPanelProps {
   onSwitchToWebsite: () => void;
@@ -40,34 +78,62 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({ onSwitchToWebsite }) => 
   const { currentUser, isInitialized } = useAdminAuth();
   const { createFullSystemBackup } = useAdminStore();
 
-  const [currentModule, setCurrentModule] = useState<AdminModule>('dashboard');
+  const [currentModule, setCurrentModule] = useState<AdminModule>(resolveInitialAdminModule);
   const [moduleNavTick, setModuleNavTick] = useState(0);
+  const [moduleResetCounter, setModuleResetCounter] = useState(0);
   const [setupGuideOpen, setSetupGuideOpen] = useState(false);
   const [firebaseConfigOpen, setFirebaseConfigOpen] = useState(false);
 
   const handleSelectModule = (module: AdminModule) => {
-    setCurrentModule(module);
+    const next = VALID_ADMIN_MODULES.has(module) ? module : 'dashboard';
+    setCurrentModule(next);
     setModuleNavTick((t) => t + 1);
+    safeWriteSession(SESSION_ADMIN_MODULE_KEY, next);
+    if (typeof window !== 'undefined' && window.location.pathname.startsWith('/admin')) {
+      const targetUrl = `/admin/${encodeURIComponent(next)}`;
+      if (window.location.pathname !== targetUrl) {
+        window.history.replaceState({ view: 'admin', module: next }, '', targetUrl);
+      }
+    }
   };
 
-  // Auto Session-Entry Backup when Admin enters Admin Panel
   useEffect(() => {
-    if (currentUser) {
-      const sessionKey = `jhf_session_bkp_${currentUser.uid || currentUser.email}_${new Date().toISOString().slice(0, 10)}`;
-      if (!sessionStorage.getItem(sessionKey)) {
+    safeWriteSession(SESSION_ADMIN_MODULE_KEY, currentModule);
+    if (typeof window !== 'undefined') {
+      const targetUrl = `/admin/${encodeURIComponent(currentModule)}`;
+      if (window.location.pathname === '/admin' || window.location.pathname === '/admin/') {
+        window.history.replaceState({ view: 'admin', module: currentModule }, '', targetUrl);
+      }
+    }
+  }, [currentModule]);
+
+  // Deferred Auto Session-Entry Backup (non-blocking & quota-safe)
+  useEffect(() => {
+    if (!currentUser) return;
+    const sessionKey = `jhf_session_bkp_${currentUser.uid || currentUser.email}_${new Date().toISOString().slice(0, 10)}`;
+    try {
+      if (sessionStorage.getItem(sessionKey)) return;
+    } catch {
+      return;
+    }
+    const timer = setTimeout(() => {
+      try {
         sessionStorage.setItem(sessionKey, 'recorded');
         createFullSystemBackup(
           'session_entry',
           `Admin Portal Session Started by ${currentUser.name}`,
           `Admin Session Login: ${currentUser.name}`
         );
+      } catch (err) {
+        console.warn('Deferred session backup skipped cleanly:', err);
       }
-    }
+    }, 900);
+    return () => clearTimeout(timer);
   }, [currentUser]);
 
   if (!isInitialized) {
     return (
-      <div className="min-h-screen bg-slate-950 flex items-center justify-center text-slate-400">
+      <div className="min-h-screen bg-slate-950/65 backdrop-blur-sm flex items-center justify-center text-slate-300">
         <div className="flex flex-col items-center gap-3">
           <div className="w-8 h-8 border-2 border-blue-500 border-t-transparent rounded-full animate-spin"></div>
           <div className="text-xs font-semibold">Initializing JHF Enterprise Admin Portal...</div>
@@ -287,7 +353,15 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({ onSwitchToWebsite }) => 
         onOpenFirebaseConfig={() => setFirebaseConfigOpen(true)}
         onSwitchToWebsite={onSwitchToWebsite}
       >
-        {renderModuleContent()}
+        <AdminErrorBoundary
+          key={`${currentModule}-${moduleResetCounter}`}
+          scope="module"
+          moduleName={currentModule}
+          onResetModule={() => setModuleResetCounter((c) => c + 1)}
+          onGoDashboard={() => handleSelectModule('dashboard')}
+        >
+          {renderModuleContent()}
+        </AdminErrorBoundary>
       </AdminLayout>
 
       <SetupGuideModal
