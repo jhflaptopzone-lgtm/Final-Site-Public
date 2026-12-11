@@ -113,9 +113,9 @@ const STORAGE_KEYS = {
 export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [laptops, setLaptops] = useState<LaptopItem[]>(() => {
     try {
-      const storeSynced = localStorage.getItem('jhf_bdstall_store_v4_dell_bdstall_prices') === 'true';
+      const storeSynced = localStorage.getItem('jhf_bdstall_store_v5_tier_price_update') === 'true';
       if (!storeSynced) {
-        localStorage.setItem('jhf_bdstall_store_v4_dell_bdstall_prices', 'true');
+        localStorage.setItem('jhf_bdstall_store_v5_tier_price_update', 'true');
         localStorage.setItem(STORAGE_KEYS.LAPTOPS, JSON.stringify(LAPTOPS_DATA));
         return LAPTOPS_DATA;
       }

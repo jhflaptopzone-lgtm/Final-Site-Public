@@ -153,7 +153,17 @@ import { toZonedTime, format as formatTZ } from 'date-fns-tz';
 import { QRCodeSVG } from 'qrcode.react';
 import { jsPDF } from 'jspdf';
 import autoTable from 'jspdf-autotable';
-import { firestore, collection, getDocs, doc, getDoc, query, where } from './firebase.ts';
+import { firestore, collection, getDocs, doc, getDoc, onSnapshot, query, where } from './firebase.ts';
+
+const useErpCloudSyncRefresh = (callback: () => void) => {
+  const cbRef = React.useRef(callback);
+  cbRef.current = callback;
+  useEffect(() => {
+    const handler = () => cbRef.current();
+    window.addEventListener("jhf-erp-data-sync", handler);
+    return () => window.removeEventListener("jhf-erp-data-sync", handler);
+  }, []);
+};
 
 ChartJS.register(
   CategoryScale, 
@@ -585,9 +595,8 @@ const Dashboard = () => {
   const { user } = useAuth();
   const isAdmin = user?.role === 'Admin';
 
-  useEffect(() => {
+  const fetchStats = React.useCallback(() => {
     if (!user) return;
-    
     axios.get('/api/dashboard/stats')
       .then(res => setStats(res.data))
       .catch(err => {
@@ -598,6 +607,12 @@ const Dashboard = () => {
         setError(`Dashboard stats error: ${msg}`);
       });
   }, [user]);
+
+  useEffect(() => {
+    fetchStats();
+  }, [fetchStats]);
+
+  useErpCloudSyncRefresh(fetchStats);
 
   if (error) return (
     <div className="p-8 max-w-2xl">
@@ -851,6 +866,11 @@ const Inventory = () => {
     fetchSuppliers();
   }, []);
 
+  useErpCloudSyncRefresh(() => {
+    fetchItems();
+    fetchSuppliers();
+  });
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     try {
@@ -1102,9 +1122,15 @@ const Sales = () => {
   const [invoice, setInvoice] = useState<any>(null);
   const [showScanner, setShowScanner] = useState(false);
 
-  useEffect(() => {
+  const fetchAvailableItems = React.useCallback(() => {
     axios.get('/api/inventory').then(res => setItems((Array.isArray(res.data) ? res.data : []).filter((i: any) => i.status === 'Available')));
   }, []);
+
+  useEffect(() => {
+    fetchAvailableItems();
+  }, [fetchAvailableItems]);
+
+  useErpCloudSyncRefresh(fetchAvailableItems);
 
   const handleScan = (text: string) => {
     const item = items.find(i => i.serial_number === text);
@@ -1582,6 +1608,8 @@ const SalesHistory = () => {
     fetchSales();
   }, []);
 
+  useErpCloudSyncRefresh(fetchSales);
+
   const handleReturn = async (saleId: number) => {
     confirmAction('Are you sure you want to return this sale? This will revert the item to available stock and delete any EMI records.', async () => {
       try {
@@ -1770,6 +1798,8 @@ const DueReport = () => {
   useEffect(() => {
     fetchData();
   }, []);
+
+  useErpCloudSyncRefresh(fetchData);
 
   const filteredData = (Array.isArray(data) ? data : []).filter(item => {
     if (filters.customerName && !item.customer_name.toLowerCase().includes(filters.customerName.toLowerCase())) return false;
@@ -2005,6 +2035,11 @@ const SettingsPage = () => {
     fetchLogs(); 
     fetchCloudStatus();
   }, []);
+
+  useErpCloudSyncRefresh(() => {
+    fetchLogs();
+    fetchCloudStatus();
+  });
 
   const handleForceCloudSync = async () => {
     setCloudLoading(true);
@@ -2295,6 +2330,7 @@ const EMI = () => {
 
   const fetchEmis = () => axios.get('/api/sales').then(res => setEmis((Array.isArray(res.data) ? res.data : []).filter((s: any) => s.payment_type === 'EMI' || s.payment_type === 'Due')));
   useEffect(() => { fetchEmis(); }, []);
+  useErpCloudSyncRefresh(fetchEmis);
 
   const fetchInstallments = async (saleId: number) => {
     const res = await axios.get(`/api/installments/${saleId}`);
@@ -2742,11 +2778,17 @@ const Reports = () => {
     }
   };
 
-  useEffect(() => {
+  const fetchReportData = React.useCallback(() => {
     if (!user) return;
     axios.get('/api/dashboard/stats').then(res => setData(res.data)).catch(e => console.error('Reports stats error:', e));
     axios.get('/api/sales').then(res => setSales(Array.isArray(res.data) ? res.data : [])).catch(e => console.error('Reports sales error:', e));
   }, [user]);
+
+  useEffect(() => {
+    fetchReportData();
+  }, [fetchReportData]);
+
+  useErpCloudSyncRefresh(fetchReportData);
 
   const generateSalesReport = () => {
     const filteredSales = (Array.isArray(sales) ? sales : []).filter(s => {
@@ -2954,6 +2996,7 @@ const Suppliers = () => {
 
   const fetchSuppliers = () => axios.get('/api/suppliers').then(res => setSuppliers(res.data));
   useEffect(() => { fetchSuppliers(); }, []);
+  useErpCloudSyncRefresh(fetchSuppliers);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -3410,6 +3453,7 @@ const Staff = () => {
 
   const fetchStaff = () => axios.get('/api/users').then(res => setStaff(res.data));
   useEffect(() => { fetchStaff(); }, []);
+  useErpCloudSyncRefresh(fetchStaff);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -3980,7 +4024,36 @@ export function ErpApp({
   useEffect(() => {
     const handleRefresh = () => setRefreshKey((k) => k + 1);
     window.addEventListener("jhf-erp-refresh", handleRefresh);
-    return () => window.removeEventListener("jhf-erp-refresh", handleRefresh);
+
+    const watchedCols = ['inventory', 'sales', 'installments', 'sale_payments', 'suppliers', 'supplier_purchases', 'supplier_payments'];
+    let syncTimer: ReturnType<typeof setTimeout> | null = null;
+    const unsubs = watchedCols.map((colName) => {
+      let initial = true;
+      return onSnapshot(
+        collection(firestore, colName),
+        () => {
+          if (initial) {
+            initial = false;
+            return;
+          }
+          if (syncTimer) clearTimeout(syncTimer);
+          syncTimer = setTimeout(() => {
+            window.dispatchEvent(new CustomEvent("jhf-erp-data-sync"));
+          }, 850);
+        },
+        () => {}
+      );
+    });
+
+    return () => {
+      window.removeEventListener("jhf-erp-refresh", handleRefresh);
+      if (syncTimer) clearTimeout(syncTimer);
+      unsubs.forEach((unsub) => {
+        try {
+          unsub();
+        } catch {}
+      });
+    };
   }, []);
 
   const initialPath = ERP_TAB_TO_PATH[activeTab] || '/';

@@ -14,6 +14,10 @@ import {
   logCloudActivity,
   hydrateFromCloud,
   getCloudStats,
+  getCloudSyncState,
+  beginLocalMutation,
+  endLocalMutation,
+  startRealtimeCloudSync,
   syncAllToCloud,
   clearAllCloudData,
   getInvoiceDirectFromCloud,
@@ -404,8 +408,10 @@ export const initErpDb = async () => {
   // Hydrate persistent data from Firebase Firestore (avoids container reset data loss)
   try {
     await hydrateFromCloud(dbQuery);
+    startRealtimeCloudSync(dbQuery);
   } catch (hydrateErr: any) {
     console.error('Hydration error:', hydrateErr);
+    startRealtimeCloudSync(dbQuery);
   }
 };
 
@@ -1073,6 +1079,10 @@ export function registerErpRoutes(app: Express) {
     }
   });
 
+  app.get("/api/cloud/sync-version", (_req, res) => {
+    res.json(getCloudSyncState());
+  });
+
   app.post("/api/cloud/sync-all", authenticateToken, async (req, res) => {
     try {
       const report = await syncAllToCloud(dbQuery);
@@ -1099,6 +1109,7 @@ export function registerErpRoutes(app: Express) {
     }
 
     const client = await getClient();
+    beginLocalMutation();
     try {
       await client.begin();
       
@@ -1167,6 +1178,7 @@ export function registerErpRoutes(app: Express) {
       res.status(500).json({ message: "Failed to reset demo data: " + err.message });
     } finally {
       client.release();
+      endLocalMutation();
     }
   });
 
@@ -1272,11 +1284,9 @@ export function registerErpRoutes(app: Express) {
 
   app.post("/api/users", authenticateToken, async (req, res) => {
     const user = (req as any).user;
-    // Allow Admin, Manager, and Staff to create users
     if (!['Admin', 'Manager', 'Staff'].includes(user.role)) return res.sendStatus(403);
-    
     const { name, access_id, password, role } = req.body;
-    
+    beginLocalMutation();
     try {
       const hashedPassword = bcrypt.hashSync(password, 10);
       const result = await dbQuery(`
@@ -1298,12 +1308,15 @@ export function registerErpRoutes(app: Express) {
       res.status(201).json({ message: "User created", id: newUserId });
     } catch (error: any) {
       res.status(400).json({ message: error.message });
+    } finally {
+      endLocalMutation();
     }
   });
 
   app.put("/api/users/:id", authenticateToken, async (req, res) => {
     if ((req as any).user.role !== 'Admin') return res.sendStatus(403);
     const { name, access_id, password, role } = req.body;
+    beginLocalMutation();
     try {
       let query = "UPDATE users SET name = $1, access_id = $2, role = $3";
       const params = [name, access_id, role, req.params.id];
@@ -1328,13 +1341,15 @@ export function registerErpRoutes(app: Express) {
       res.json({ message: "User updated" });
     } catch (error: any) {
       res.status(400).json({ message: error.message });
+    } finally {
+      endLocalMutation();
     }
   });
 
   app.delete("/api/users/:id", authenticateToken, async (req, res) => {
     if ((req as any).user.role !== 'Admin') return res.sendStatus(403);
+    beginLocalMutation();
     try {
-      // Prevent deleting self
       if (parseInt(req.params.id) === (req as any).user.id) {
         return res.status(400).json({ message: "You cannot delete your own account" });
       }
@@ -1346,6 +1361,8 @@ export function registerErpRoutes(app: Express) {
       res.json({ message: "User deleted" });
     } catch (error: any) {
       res.status(400).json({ message: error.message });
+    } finally {
+      endLocalMutation();
     }
   });
 
@@ -1616,6 +1633,7 @@ export function registerErpRoutes(app: Express) {
   app.post("/api/inventory", authenticateToken, async (req, res) => {
     const { model, config, serial_number, buy_price, sell_price, supplier_name, supplier_id, purchase_date } = req.body;
     const client = await getClient();
+    beginLocalMutation();
     try {
       await client.begin();
       const result = await client.query(`
@@ -1657,11 +1675,13 @@ export function registerErpRoutes(app: Express) {
       res.status(400).json({ message: error.message });
     } finally {
       client.release();
+      endLocalMutation();
     }
   });
 
   app.put("/api/inventory/:id", authenticateToken, async (req, res) => {
     const { model, config, serial_number, buy_price, sell_price, supplier_name, purchase_date, status } = req.body;
+    beginLocalMutation();
     try {
       await dbQuery(`
         UPDATE inventory 
@@ -1685,20 +1705,30 @@ export function registerErpRoutes(app: Express) {
       res.json({ message: "Item updated" });
     } catch (error: any) {
       res.status(400).json({ message: error.message });
+    } finally {
+      endLocalMutation();
     }
   });
 
   app.delete("/api/inventory/:id", authenticateToken, async (req, res) => {
+    beginLocalMutation();
     try {
+      const spRows = (await dbQuery("SELECT id, supplier_id, inventory_id FROM supplier_purchases WHERE inventory_id = $1", [req.params.id])).rows;
       await dbQuery("DELETE FROM inventory WHERE id = $1", [req.params.id]);
 
       // Persistent Cloud Deletion & Auto-Backup Log in Firestore
       await deleteFromCloud('inventory', req.params.id);
+      for (const sp of spRows) {
+        await deleteFromCloud('supplier_purchases', sp.id);
+        await deleteFromCloud('supplier_purchases', `${sp.supplier_id}_${sp.inventory_id}`);
+      }
       await logCloudActivity('DELETE', 'inventory', req.params.id, `Deleted inventory record #${req.params.id}`, (req as any).user?.id);
 
       res.json({ message: "Item deleted" });
     } catch (error: any) {
       res.status(400).json({ message: error.message });
+    } finally {
+      endLocalMutation();
     }
   });
 
@@ -1745,6 +1775,7 @@ export function registerErpRoutes(app: Express) {
     } = req.body;
     
     const client = await getClient();
+    beginLocalMutation();
     try {
       const itemRes = await client.query("SELECT * FROM inventory WHERE id = $1 AND status = 'Available'", [inventory_id]);
       const item = itemRes.rows[0];
@@ -1931,17 +1962,22 @@ export function registerErpRoutes(app: Express) {
       res.status(400).json({ message: error.message });
     } finally {
       client.release();
+      endLocalMutation();
     }
   });
 
   app.delete("/api/sales/:id", authenticateToken, async (req, res) => {
     const saleId = req.params.id;
     const client = await getClient();
+    beginLocalMutation();
     try {
       await client.begin();
       const saleRes = await client.query("SELECT * FROM sales WHERE id = $1", [saleId]);
       const sale = saleRes.rows[0];
       if (!sale) throw new Error("Sale not found");
+
+      const instRows = (await client.query("SELECT id FROM installments WHERE sale_id = $1", [saleId])).rows;
+      const payRows = (await client.query("SELECT id FROM sale_payments WHERE sale_id = $1", [saleId])).rows;
 
       // Revert inventory status
       await client.query("UPDATE inventory SET status = 'Available' WHERE id = $1", [sale.inventory_id]);
@@ -1956,6 +1992,12 @@ export function registerErpRoutes(app: Express) {
 
       // Persistent Cloud Deletion & Auto-Backup Sync
       await deleteFromCloud('sales', saleId);
+      for (const inst of instRows) {
+        await deleteFromCloud('installments', inst.id);
+      }
+      for (const pay of payRows) {
+        await deleteFromCloud('sale_payments', pay.id);
+      }
       if (sale.inventory_id) {
         await syncToCloud('inventory', sale.inventory_id, { status: 'Available' });
       }
@@ -1967,6 +2009,7 @@ export function registerErpRoutes(app: Express) {
       res.status(400).json({ message: error.message });
     } finally {
       client.release();
+      endLocalMutation();
     }
   });
 
@@ -1984,6 +2027,7 @@ export function registerErpRoutes(app: Express) {
   app.post("/api/installments/payment/:id", authenticateToken, async (req, res) => {
     const { amount, payment_type, note } = req.body;
     const client = await getClient();
+    beginLocalMutation();
     try {
       const installmentRes = await client.query("SELECT * FROM installments WHERE id = $1", [req.params.id]);
       const installment = installmentRes.rows[0];
@@ -2030,6 +2074,7 @@ export function registerErpRoutes(app: Express) {
       res.status(400).json({ message: error.message });
     } finally {
       client.release();
+      endLocalMutation();
     }
   });
 
@@ -2066,6 +2111,7 @@ export function registerErpRoutes(app: Express) {
     if (!data) return res.status(400).json({ message: "No data provided" });
 
     const client = await getClient();
+    beginLocalMutation();
     try {
       await client.begin();
       // Clear current data
@@ -2169,6 +2215,7 @@ export function registerErpRoutes(app: Express) {
       res.status(400).json({ message: "Restore failed: " + error.message });
     } finally {
       client.release();
+      endLocalMutation();
     }
   });
 
@@ -2275,6 +2322,7 @@ export function registerErpRoutes(app: Express) {
 
   app.post("/api/suppliers", authenticateToken, async (req, res) => {
     const { name, mobile, address, opening_balance } = req.body;
+    beginLocalMutation();
     try {
       const result = await dbQuery(`
         INSERT INTO suppliers (name, mobile, address, opening_balance) 
@@ -2295,11 +2343,14 @@ export function registerErpRoutes(app: Express) {
       res.status(201).json({ message: "Supplier added", id: supplierId });
     } catch (error: any) {
       res.status(400).json({ message: error.message });
+    } finally {
+      endLocalMutation();
     }
   });
 
   app.put("/api/suppliers/:id", authenticateToken, async (req, res) => {
     const { name, mobile, address, opening_balance } = req.body;
+    beginLocalMutation();
     try {
       await dbQuery("UPDATE suppliers SET name = $1, mobile = $2, address = $3, opening_balance = $4 WHERE id = $5", [name, mobile, address, parseFloat(opening_balance) || 0, req.params.id]);
       
@@ -2314,19 +2365,33 @@ export function registerErpRoutes(app: Express) {
       res.json({ message: "Supplier updated" });
     } catch (error: any) {
       res.status(400).json({ message: error.message });
+    } finally {
+      endLocalMutation();
     }
   });
 
   app.delete("/api/suppliers/:id", authenticateToken, async (req, res) => {
+    beginLocalMutation();
     try {
+      const spRows = (await dbQuery("SELECT id, supplier_id, inventory_id FROM supplier_purchases WHERE supplier_id = $1", [req.params.id])).rows;
+      const payRows = (await dbQuery("SELECT id FROM supplier_payments WHERE supplier_id = $1", [req.params.id])).rows;
       await dbQuery("DELETE FROM suppliers WHERE id = $1", [req.params.id]);
       
       await deleteFromCloud('suppliers', req.params.id);
+      for (const sp of spRows) {
+        await deleteFromCloud('supplier_purchases', sp.id);
+        await deleteFromCloud('supplier_purchases', `${sp.supplier_id}_${sp.inventory_id}`);
+      }
+      for (const pay of payRows) {
+        await deleteFromCloud('supplier_payments', pay.id);
+      }
       await logCloudActivity('DELETE', 'suppliers', req.params.id, `Deleted supplier #${req.params.id}`, (req as any).user?.id);
 
       res.json({ message: "Supplier deleted" });
     } catch (error: any) {
       res.status(400).json({ message: error.message });
+    } finally {
+      endLocalMutation();
     }
   });
 
@@ -2354,6 +2419,7 @@ export function registerErpRoutes(app: Express) {
 
   app.post("/api/suppliers/payments", authenticateToken, async (req, res) => {
     const { supplier_id, payment_date, payment_amount, payment_type, note } = req.body;
+    beginLocalMutation();
     try {
       const result = await dbQuery(`
         INSERT INTO supplier_payments (supplier_id, payment_date, payment_amount, payment_type, note)
@@ -2375,6 +2441,8 @@ export function registerErpRoutes(app: Express) {
       res.status(201).json({ message: "Payment recorded", id: paymentId });
     } catch (error: any) {
       res.status(400).json({ message: error.message });
+    } finally {
+      endLocalMutation();
     }
   });
 
